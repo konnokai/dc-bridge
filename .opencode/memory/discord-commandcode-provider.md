@@ -13,4 +13,6 @@ description: Command Code provider switch (commandcode): default model, price al
 - `quotaInfo()` dispatches by provider (`opencode-go` vs `commandcode`); `formatQuota()` unified with `QUOTA_NAMES`.
 - DSH profile `web` bundles `@mars-sea/dsh-commandcode-provider` ^0.17.2; `routableProviders` = `commandcode`, `opencode-go`. Command Code catalog group includes `deepseek/deepseek-v4.1-flash` (`Go · Half · Image · 1M`, reasoning `off`/`high`/`max`) among others.
 
+- `REASONING_LIMIT` (`finish_reason=length`, `outputTokens=65536` = `reasoningTokens`, `max_tokens=131072`): the upstream output ceiling for `deepseek/deepseek-v4.1-flash` is 65,536; the plugin's `MODEL_OUTPUT_TOKEN_LIMITS` has no v4.1 entry (only v4-flash/v4-pro), and `REASONING_LIMIT` is outside `boundedCodes`, so the failure surfaces with no retry. Observed 2026-11-29 twice at `reasoningEffort: high`; reporting it upstream in Mars-Sea/dsh-commandcode-provider#137.
+
 See [[discord-codex-quota]], [[discord-usage-pricing]].
