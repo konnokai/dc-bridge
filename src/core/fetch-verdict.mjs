@@ -4,7 +4,7 @@
 // 直接把 Cloudflare 驗證頁的 HTML 當正文交出去，模型就會拿驗證頁的文字拼答案；
 // 這裡把「被擋住」「其他錯誤」和「正常內容」分開，讓工具回 isError 而不是一大段 HTML。
 // 只做純判斷，測試用假回應，不打真網站。
-// 訊息用簡體：這個 MCP 檔案其他字串也是簡體。
+// 訊息用繁體中文，跟 Discord 回覆一致。
 import { extractHtmlPreview, isHtml } from './web-content.mjs';
 
 // Cloudflare 的 JavaScript Detections 會把 challenge-platform 的 script 塞進**正常頁面**，
@@ -40,18 +40,20 @@ export function fetchVerdict(result, { expectText = false } = {}) {
   if (isChallengePage(result?.body)) {
     return {
       isError: true,
-      text: `被网站的机器人验证挡住，没有拿到正文（HTTP ${status || '未知'}）。不要用搜索摘要拼出这页的内容；需要就换来源，或直接说打不开。`,
+      blocked: true,
+      text: `被網站的機器人驗證擋住，沒有拿到正文（HTTP ${status || '未知'}）。不要用搜尋摘要拼出這頁的內容；需要就換來源，或直接說打不開。`,
     };
   }
   if (status === 403 || status === 503) {
     return {
       isError: true,
-      text: `网站拒绝访问（HTTP ${status}），没有拿到正文。不要用搜索摘要拼出这页的内容；需要就换来源，或直接说打不开。`,
+      blocked: true,
+      text: `網站拒絕訪問（HTTP ${status}），沒有拿到正文。不要用搜尋摘要拼出這頁的內容；需要就換來源，或直接說打不開。`,
     };
   }
   if (Number.isFinite(status) && (status < 200 || status >= 300)) {
-    const hint = status === 404 ? '页面不存在或已删除。' : '网站没有回正常内容，直接说打不开。';
-    return { isError: true, text: `抓取失败：HTTP ${status}。${hint}` };
+    const hint = status === 404 ? '頁面不存在或已刪除。' : '網站沒有回正常內容，直接說打不開。';
+    return { isError: true, text: `抓取失敗：HTTP ${status}。${hint}` };
   }
 
   const body = String(result?.body ?? '');
@@ -59,16 +61,16 @@ export function fetchVerdict(result, { expectText = false } = {}) {
   if (expectText && isHtml(body)) {
     return {
       isError: true,
-      text: `只拿到登录页或 HTML，没有正文（HTTP ${status || '未知'}）。私人文件或需要登录的链接，直接说打不开。`,
+      text: `只拿到登入頁或 HTML，沒有正文（HTTP ${status || '未知'}）。私人文件或需要登入的連結，直接說打不開。`,
     };
   }
   if (!body.trim()) {
-    return { isError: false, text: JSON.stringify({ ...base, text: '', note: '没有正文' }, null, 2) };
+    return { isError: false, text: JSON.stringify({ ...base, text: '', note: '沒有正文' }, null, 2) };
   }
   if (looksBinary(body)) {
     return {
       isError: true,
-      text: `抓到的不是可读文字（编码无法识别或是二进制内容），无法解析正文（HTTP ${status || '未知'}）。需要就换来源，或直接说打不开。`,
+      text: `抓到的不是可讀文字（編碼無法辨識或是二進位內容），無法解析正文（HTTP ${status || '未知'}）。需要就換來源，或直接說打不開。`,
     };
   }
   if (!isHtml(body)) {
@@ -78,7 +80,7 @@ export function fetchVerdict(result, { expectText = false } = {}) {
   const summary = {
     ...base,
     ...preview,
-    ...(preview.text ? {} : { note: '只有标题，没有正文（页面可能要靠 JavaScript 才长出来）' }),
+    ...(preview.text ? {} : { note: '只有標題，沒有正文（頁面可能要靠 JavaScript 才長出來）' }),
   };
   return { isError: false, text: JSON.stringify(summary, null, 2) };
 }

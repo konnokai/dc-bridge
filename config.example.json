@@ -250,6 +250,7 @@
     "maxResults": 8,
     "timeoutMs": 35000,
     "obscuraContainer": "",
+    "flaresolverrURL": "",
     "firecrawlURL": "",
     "firecrawlApiKey": "",
     "firecrawlApiKeyEnv": "FIRECRAWL_API_KEY"

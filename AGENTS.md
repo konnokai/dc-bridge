@@ -13,6 +13,12 @@
 看畫面用 `npm run dev:console`（`/api` 轉給 127.0.0.1:3110），或照
 [docs/guides/CONSOLE-UI-TESTING.md](docs/guides/CONSOLE-UI-TESTING.md) 起 mock。
 
+## 程式碼語言
+
+- 掃到簡體中文、而且那段程式碼還在用（Discord／DSH 端）就順手翻成繁體中文；QQ 端不管。
+- 只翻這次碰到的檔案，不要另外開一輪全 repo 翻譯。
+- 優先翻使用者看得到的文字、錯誤訊息與工具描述；不要為了翻譯動到邏輯。
+
 ## Lessons
 
 - 拆模組時晚宣告的依賴接「轉發箭頭」（`fn: (...args) => fn(...args)`），不要用 getter（`getFn: () => fn`）：getter 的呼叫端要寫兩層括號，`getEnsureSession(key)` 這種單層呼叫會靜靜拿回函式本體，工作沒做、測試也全綠。

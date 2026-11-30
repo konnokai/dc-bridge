@@ -65,8 +65,8 @@ const login = fetchVerdict({
   truncated: false,
   body: '<!doctype html><html><head><title>登入</title></head></html>',
 }, { expectText: true });
-ok(login.isError && /登录页或 HTML/.test(login.text), 'expectText 卻拿到 HTML 時說只有登入頁');
+ok(login.isError && /登入頁或 HTML/.test(login.text), 'expectText 卻拿到 HTML 時說只有登入頁');
 const empty = fetchVerdict({ url: 'https://example.com/a', statusCode: 200, truncated: false, body: '' });
-ok(!empty.isError && JSON.parse(empty.text).note === '没有正文', '空正文有明確說明');
+ok(!empty.isError && JSON.parse(empty.text).note === '沒有正文', '空正文有明確說明');
 
 console.log('\n✅ 網頁內容離線測試通過');

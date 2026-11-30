@@ -62,6 +62,8 @@ docker exec dc-bridge-obscura /obscura fetch http://169.254.169.254/ --dump text
 - 只把 `https:443` 的網址交給它；obscura 自己也擋內網位址。一般網頁會先過 `safeFetch`，
   社群貼文那條路只送貼文網址，SSRF 邊界由 obscura 負責。
 - 這是 `web_fetch` 的渲染器，不開放給模型直接操作瀏覽器。
+- AppleInsider 這類 Cloudflare challenge 頁，obscura（含 `--stealth`）目前過不了；
+  `web_fetch` 會走 403 後備或回原本的 HTTP 403 錯誤。9to5Mac 的長文已實測可讀到正文。
 - MCP server 由 DSH 啟動：`docker` 必須在 DSH 程序的 PATH 裡（目前是 `/usr/bin/docker`），
   而且 DSH 的使用者 `jun` 要能執行 `docker`（已在 docker 群組，`run_script` 本來就用到）。
 

@@ -54,6 +54,8 @@ const defaultConfig = Object.freeze({
   timeoutMs: DEFAULT_TIMEOUT_MS,
   // obscura：需要 JS 才長出內容的頁面用它渲染。留空就停用。
   obscuraContainer: '',
+  // 自架 FlareSolverr：403／驗證頁用它過 challenge。留空就停用。
+  flaresolverrURL: '',
   // 自架 Firecrawl：obscura 沒設定或失敗時的後備。留空就停用。
   firecrawlURL: '',
   firecrawlApiKey: '',
@@ -91,6 +93,7 @@ export function loadSearchConfig(root) {
     maxResults: num(raw.maxResults, defaultConfig.maxResults, 1, 20),
     timeoutMs: num(raw.timeoutMs, defaultConfig.timeoutMs, 5000, 120000),
     obscuraContainer: typeof raw.obscuraContainer === 'string' ? raw.obscuraContainer.trim() : '',
+    flaresolverrURL: typeof raw.flaresolverrURL === 'string' ? raw.flaresolverrURL.trim().replace(/\/+$/, '') : '',
     firecrawlURL: typeof raw.firecrawlURL === 'string' ? raw.firecrawlURL.trim().replace(/\/+$/, '') : '',
     firecrawlApiKey: typeof raw.firecrawlApiKey === 'string' ? raw.firecrawlApiKey.trim() : '',
     firecrawlApiKeyEnv: typeof raw.firecrawlApiKeyEnv === 'string' && raw.firecrawlApiKeyEnv.trim()
@@ -158,7 +161,7 @@ export function mapDeepSeekResponse(response, maxResults = 8, apiKey = '') {
   const blocks = Array.isArray(response?.content) ? response.content : [];
   const resultBlocks = blocks.filter((block) => block?.type === 'web_search_tool_result');
   if (!resultBlocks.length) {
-    throw Object.assign(new Error('DeepSeek 没有返回 web_search_tool_result（可能未触发联网搜索）'), { code: 'NO_RESULT_BLOCK' });
+    throw Object.assign(new Error('DeepSeek 沒有返回 web_search_tool_result（可能未觸發聯網搜尋）'), { code: 'NO_RESULT_BLOCK' });
   }
   const snippets = new Map();
   for (const block of blocks) {
@@ -198,10 +201,10 @@ async function validateSearchEndpoint(baseURL) {
   try {
     url = new URL(String(baseURL ?? '').trim());
   } catch {
-    throw new Error('webSearch.baseURL 无效');
+    throw new Error('webSearch.baseURL 無效');
   }
-  if (url.protocol !== 'https:') throw new Error('webSearch.baseURL 必须是 https（API key 只能发给加密端点）');
-  if (url.username || url.password) throw new Error('webSearch.baseURL 不能包含凭据');
+  if (url.protocol !== 'https:') throw new Error('webSearch.baseURL 必須是 https（API key 只能發給加密端點）');
+  if (url.username || url.password) throw new Error('webSearch.baseURL 不能包含憑證');
   const addresses = await resolveSafeAddresses(url.hostname);
   return { url, addresses };
 }
@@ -224,7 +227,7 @@ function postJsonOnce(url, address, { headers, body, timeoutMs, maxBytes = MAX_R
       else resolve(value);
     };
     const timer = setTimeout(() => {
-      const error = new Error(`联网搜索请求超时（${Math.round(timeoutMs / 1000)}s）`);
+      const error = new Error(`聯網搜尋請求逾時（${Math.round(timeoutMs / 1000)}s）`);
       finish(error);
       req?.destroy(error);
       response?.destroy();
@@ -248,7 +251,7 @@ function postJsonOnce(url, address, { headers, body, timeoutMs, maxBytes = MAX_R
         response = res;
         const status = res.statusCode || 0;
         if (status >= 300 && status < 400) {
-          finish(new Error(`联网搜索端点返回重定向（HTTP ${status}），已拒绝跟随`));
+          finish(new Error(`聯網搜尋端點返回重定向（HTTP ${status}），已拒絕跟隨`));
           res.destroy();
           return;
         }
@@ -258,15 +261,15 @@ function postJsonOnce(url, address, { headers, body, timeoutMs, maxBytes = MAX_R
           if (settled) return;
           size += chunk.length;
           if (size > maxBytes) {
-            finish(new Error('联网搜索响应体过大，已中止'));
+            finish(new Error('聯網搜尋回應過大，已中止'));
             res.destroy();
             return;
           }
           chunks.push(chunk);
         });
         res.on('error', (error) => finish(error));
-        res.on('aborted', () => finish(new Error('联网搜索响应中断')));
-        res.on('close', () => { if (!res.complete) finish(new Error('联网搜索响应中断')); });
+        res.on('aborted', () => finish(new Error('聯網搜尋回應中斷')));
+        res.on('close', () => { if (!res.complete) finish(new Error('聯網搜尋回應中斷')); });
         res.on('end', () => {
           if (settled) return;
           const text = Buffer.concat(chunks).toString('utf8');
@@ -274,7 +277,7 @@ function postJsonOnce(url, address, { headers, body, timeoutMs, maxBytes = MAX_R
         });
       });
       req.on('timeout', () => {
-        const error = new Error(`联网搜索请求超时（${Math.round(timeoutMs / 1000)}s）`);
+        const error = new Error(`聯網搜尋請求逾時（${Math.round(timeoutMs / 1000)}s）`);
         finish(error);
         req.destroy(error);
         response?.destroy();
@@ -291,7 +294,7 @@ function postJsonOnce(url, address, { headers, body, timeoutMs, maxBytes = MAX_R
 /** 依次尝试前两个已校验地址（同一失败形态：DNS 先给 IPv6、本机没有 IPv6 出口）。 */
 async function postJson(url, addresses, options) {
   const list = (Array.isArray(addresses) ? addresses : [addresses]).filter(Boolean);
-  if (!list.length) throw new Error('没有任何可用地址');
+  if (!list.length) throw new Error('沒有任何可用位址');
   const deadline = Date.now() + options.timeoutMs;
   const attempts = Math.min(list.length, 2);
   let lastError = null;
@@ -305,14 +308,14 @@ async function postJson(url, addresses, options) {
       lastError = error;
     }
   }
-  throw lastError ?? new Error('联网搜索请求失败');
+  throw lastError ?? new Error('聯網搜尋請求失敗');
 }
 
 /** DeepSeek 原生联网搜索。失败时抛出带稳定 code 的错误，由调用方决定是否回退。 */
 export async function deepseekSearch(query, config = defaultConfig) {
   const { key } = resolveSearchApiKey(config);
   if (!key) {
-    throw Object.assign(new Error('没有可用的 DeepSeek API key'), { code: 'NO_KEY' });
+    throw Object.assign(new Error('沒有可用的 DeepSeek API key'), { code: 'NO_KEY' });
   }
   const baseURL = config.baseURL || process.env.DEEPSEEK_SEARCH_BASE_URL || DEFAULT_BASE_URL;
   const { url, addresses } = await validateSearchEndpoint(baseURL);
@@ -346,7 +349,7 @@ export async function deepseekSearch(query, config = defaultConfig) {
     // 上游/代理的鉴权错误可能回显请求凭据。错误会进入模型上下文及兜底 note，
     // 因此只返回可定位的 HTTP 状态，不能传播未经信任的响应主体。
     throw Object.assign(
-      new Error(`DeepSeek 搜索接口 HTTP ${response.status}`),
+      new Error(`DeepSeek 搜尋介面 HTTP ${response.status}`),
       { code: 'HTTP_ERROR', status: response.status }
     );
   }
@@ -354,7 +357,7 @@ export async function deepseekSearch(query, config = defaultConfig) {
   try {
     parsed = JSON.parse(response.text);
   } catch {
-    throw Object.assign(new Error('DeepSeek 搜索接口返回了无法解析的响应'), { code: 'BAD_BODY' });
+    throw Object.assign(new Error('DeepSeek 搜尋介面返回了無法解析的回應'), { code: 'BAD_BODY' });
   }
   return mapDeepSeekResponse(parsed, config.maxResults || defaultConfig.maxResults, key);
 }
@@ -442,7 +445,7 @@ export async function searxngSearch(query, config = defaultConfig) {
     throw new Error('webSearch.searxngURL 無效');
   }
   if (!/^https?:$/.test(url.protocol)) throw new Error('webSearch.searxngURL 只能是 http/https');
-  if (url.username || url.password) throw new Error('webSearch.searxngURL 不能包含凭据');
+  if (url.username || url.password) throw new Error('webSearch.searxngURL 不能包含憑證');
   url.searchParams.set('q', query);
   url.searchParams.set('format', 'json');
   if (!url.searchParams.has('language')) url.searchParams.set('language', 'zh-TW');
@@ -475,7 +478,7 @@ export async function searxngSearch(query, config = defaultConfig) {
   try {
     doc = JSON.parse(text);
   } catch {
-    throw new Error('SearXNG 回應不是 JSON（实例需在 settings.yml 的 search.formats 加入 json）');
+    throw new Error('SearXNG 回應不是 JSON（實例需在 settings.yml 的 search.formats 加入 json）');
   }
 
   const seen = new Set();
@@ -515,7 +518,7 @@ export async function bingSearch(query, config = defaultConfig) {
   html.searchParams.set('setlang', 'zh-hans');
   html.searchParams.set('cc', 'CN');
   const res = await safeFetch(html.toString(), 512000);
-  if (res.statusCode < 200 || res.statusCode >= 300) throw new Error(`Bing 搜索 HTTP ${res.statusCode}`);
+  if (res.statusCode < 200 || res.statusCode >= 300) throw new Error(`Bing 搜尋 HTTP ${res.statusCode}`);
   return parseBingHtml(res.body, maxResults);
 }
 
@@ -532,7 +535,7 @@ export function clearSearchCache() {
  */
 export async function webSearch(query, options = {}) {
   const q = String(query ?? '').trim();
-  if (!q) throw new Error('查询词为空');
+  if (!q) throw new Error('查詢詞為空');
   const config = { ...loadSearchConfig(options.root ?? process.cwd()), ...(options.config ?? {}) };
   const wanted = options.provider ?? config.provider;
   const cacheKey = `${wanted}|${q}|${config.maxResults}`;
@@ -563,15 +566,15 @@ export async function webSearch(query, options = {}) {
     try {
       value = await attemptDeepSeek();
     } catch (error) {
-      const reason = error?.code === 'NO_KEY' ? '未配置 DeepSeek 搜索凭据' : `DeepSeek 搜索不可用：${error?.message ?? error}`;
+      const reason = error?.code === 'NO_KEY' ? '未設定 DeepSeek 搜尋憑證' : `DeepSeek 搜尋不可用：${error?.message ?? error}`;
       try {
         value = await attemptBing();
       } catch (bingError) {
         // 两个后端都失败时把**两边**的原因都带出来，否则调用方只会看到 Bing 的错，
         // 完全不知道 DeepSeek 这一路为什么不行（排查时最需要的信息）。
-        throw new Error(`${reason}；Bing 兜底也失败：${bingError?.message ?? bingError}`);
+        throw new Error(`${reason}；Bing 後備也失敗：${bingError?.message ?? bingError}`);
       }
-      value = { ...value, fallbackFrom: 'deepseek', note: `${reason}，已回退 Bing` };
+      value = { ...value, fallbackFrom: 'deepseek', note: `${reason}，已退回 Bing` };
     }
   }
   // 空结果必须显式说明：以前直接返回 `results: []`，模型分不清「真没搜到」和
@@ -580,7 +583,7 @@ export async function webSearch(query, options = {}) {
   // 而缓存里存的是**引用**。反过来写（先缓存、后加 note）时，5 分钟内的重复查询会命中
   // 那个没有 note 的旧对象 —— 恰好是模型最容易开始重试的场景（同一句 query 连着问）。
   if (Array.isArray(value.results) && value.results.length === 0) {
-    value = { ...value, note: [value.note, '没有搜到结果（可换个说法/加限定词；仍为空就不要再重复搜索）'].filter(Boolean).join('；') };
+    value = { ...value, note: [value.note, '沒有搜到結果（可換個說法／加限定詞；仍為空就不要再重複搜尋）'].filter(Boolean).join('；') };
   }
   cache.set(cacheKey, { at: Date.now(), value });
   if (cache.size > CACHE_MAX_ENTRIES) {

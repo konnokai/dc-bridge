@@ -104,6 +104,7 @@
 | `core/web-content.mjs` | Google export 改寫、HTML 標題／og／正文抽取 |
 | `core/embed-fix.mjs` | Threads／Instagram／Facebook 貼文改打 ebfix，取作者與正文 |
 | `core/obscura.mjs` | HTML 頁面交給 Docker 裡的 obscura 無頭瀏覽器渲染 |
+| `core/flaresolverr.mjs` | 403／驗證頁交給自架 FlareSolverr 過 challenge |
 | `core/firecrawl.mjs` | obscura 沒設定或失敗時，交給自架 Firecrawl 渲染 |
 | `sensitive.js` | 敏感詞 |
 | `media-normalize.js` | 圖片正規化 |

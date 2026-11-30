@@ -52,6 +52,9 @@ QQ／SnowLuma／OneBot 已移除，不在威脅模型內。
 - `webSearch.firecrawlURL` 是 obscura 沒設定或失敗時的後備。Firecrawl 只綁 `127.0.0.1`、沒有認證；
   這條路的 SSRF 邊界由 Firecrawl 的瀏覽器與它的 proxy 負責，不經過 `safeFetch`；
   映像固定 digest（2026-11-20），升級前要確認沒有新的 SSRF advisory。
+- 403／驗證頁可設定 `webSearch.flaresolverrURL` 交給自架 FlareSolverr 過 challenge。
+  這條路只送 `safeFetch` 已驗證過的網址，但 FlareSolverr 的瀏覽器沒有 SSRF 防護，
+  轉址與子資源不經過 `safeFetch`；服務目前也沒有認證。這是已知殘餘風險。
 
 ### 7. `state/` 與憑證
 - `state/` 與 `config.json` 由 `state-acl.mjs` 收緊 ACL；`diagnose:acl` 只讀盤點，`harden-acl` 在一般終端修復。

@@ -304,7 +304,7 @@ await test('safe-fetch：多地址时按 IPv4 优先并在失败后切换', asyn
 // 而「同一句 query 连着问几次」恰恰是模型最容易开始重试的场景（issue #17 的修复点）。
 await test('webSearch：空结果提示在写缓存之前生成（缓存命中也要带 note）', async () => {
   const source = fs.readFileSync(path.join(ROOT, 'src', 'web-search.js'), 'utf8');
-  const noteAt = source.indexOf('没有搜到结果');
+  const noteAt = source.indexOf('沒有搜到結果');
   const cacheAt = source.indexOf('cache.set(cacheKey');
   assert.ok(noteAt > 0, 'webSearch 必须给空结果附 note');
   assert.ok(cacheAt > 0, 'webSearch 必须有 5 分钟查询缓存');

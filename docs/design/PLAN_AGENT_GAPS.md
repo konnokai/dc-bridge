@@ -507,7 +507,8 @@ S2 有結論，寫在 F1（批次送出時才讀 embed）；S3 等 G2 選來源�
   `web_fetch` 與 `view_message` 共用，直接拿作者與正文，不必靠 Discord 預覽。
 - HTML 頁面（含只有框架、需要 JavaScript 的頁面）→ obscura 無頭瀏覽器，`src/core/obscura.mjs`，設定 `webSearch.obscuraContainer`；
   沒設定或失敗才用自架 Firecrawl，`src/core/firecrawl.mjs`，設定 `webSearch.firecrawlURL`。
-  兩個都沒設定就不連外。compose 與操作說明分別在 `deploy/obscura/`、`deploy/firecrawl/`。
+  403／驗證頁另外交給自架 FlareSolverr，`src/core/flaresolverr.mjs`，設定 `webSearch.flaresolverrURL`。
+  都沒設定就不連外。compose 與操作說明分別在 `deploy/obscura/`、`deploy/firecrawl/`。
 
 X／Twitter 另外用 FxEmbed 公開 API，不屬於這條開關。兩個來源都只送貼文網址，隱私說明在
 `docs/guides/SECURITY_BASELINE.md` 與 DISCORD.md。

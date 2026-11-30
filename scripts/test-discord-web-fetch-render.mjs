@@ -31,6 +31,26 @@ test('web_fetch lets obscura render an HTML page that already has shell text', a
   assert.equal(obscuraSeen.config.obscuraContainer, 'dc-bridge-obscura');
 });
 
+test('web_fetch replaces a truncated nav-only page with the rendered article', async () => {
+  const nav = 'Skip to main content Toggle main menu '.repeat(20);
+  const article = 'iOS 27.3 beta 2 is here. Siri AI can now use an entire webpage in Safari for context.';
+  const callTool = loadWebTools({
+    safeFetch: async () => ({
+      url: 'https://example.com/9to5mac',
+      statusCode: 200,
+      truncated: true,
+      body: `<html><head><title>Everything new in iOS 27.3 beta 2 - 9to5Mac</title></head><body>${nav}</body></html>`,
+    }),
+    webSearch: async () => { assert.fail('web_fetch 不应走 webSearch'); },
+    searchConfig: { obscuraContainer: 'dc-bridge-obscura' },
+    obscuraFetch: async (url) => ({ ok: true, url, text: `${nav}\n\n${article}`, truncated: false }),
+  });
+  const result = await callTool('web_fetch', { url: 'https://example.com/9to5mac' });
+  const parsed = parseEnvelope(result.content[0].text);
+  assert.equal(parsed.source, 'obscura');
+  assert.match(parsed.text, /Siri AI can now use an entire webpage/);
+});
+
 test('web_fetch does not hand a bot challenge to obscura', async () => {
   let obscuraCalls = 0;
   const callTool = loadWebTools({
@@ -49,8 +69,115 @@ test('web_fetch does not hand a bot challenge to obscura', async () => {
   });
   const result = await callTool('web_fetch', { url: 'https://example.com/blocked' });
   assert.equal(result.isError, true, '驗證頁維持原本的錯誤，不能變成 source: obscura');
-  assert.match(result.content[0].text, /机器人验证/);
+  assert.match(result.content[0].text, /機器人驗證/);
   assert.equal(obscuraCalls, 0, '官方映像沒有 stealth，驗證頁不用再送一次');
+});
+
+test('web_fetch does not send a 200 challenge page to obscura', async () => {
+  let obscuraCalls = 0;
+  const callTool = loadWebTools({
+    safeFetch: async () => ({
+      url: 'https://example.com/challenge',
+      statusCode: 200,
+      truncated: false,
+      body: '<html><head><title>Attention Required! | Cloudflare</title></head><body>challenge</body></html>',
+    }),
+    webSearch: async () => { assert.fail('web_fetch 不应走 webSearch'); },
+    searchConfig: { obscuraContainer: 'dc-bridge-obscura' },
+    obscuraFetch: async () => { obscuraCalls += 1; return { ok: true, text: '不該用到' }; },
+  });
+  const result = await callTool('web_fetch', { url: 'https://example.com/challenge' });
+  assert.equal(result.isError, true);
+  assert.equal(obscuraCalls, 0, '200 狀態的驗證頁不交給 obscura');
+});
+
+test('web_fetch uses FlareSolverr for a 403 page and returns the article', async () => {
+  let flaresolverrCalls = 0;
+  let obscuraCalls = 0;
+  const callTool = loadWebTools({
+    safeFetch: async () => ({
+      url: 'https://example.com/appleinsider',
+      statusCode: 403,
+      truncated: false,
+      body: '<html><head><title>Forbidden</title></head><body>blocked</body></html>',
+    }),
+    webSearch: async () => { assert.fail('web_fetch 不应走 webSearch'); },
+    searchConfig: { obscuraContainer: 'dc-bridge-obscura', flaresolverrURL: 'http://127.0.0.1:8191' },
+    flaresolverrFetch: async (url, config) => {
+      flaresolverrCalls += 1;
+      assert.equal(config.flaresolverrURL, 'http://127.0.0.1:8191');
+      return {
+        ok: true,
+        url,
+        statusCode: 200,
+        truncated: false,
+        body: '<html><head><title>New in iOS 27.3 beta 2</title></head>'
+          + '<body><article>Siri AI in Safari 與 front camera unlock</article></body></html>',
+      };
+    },
+    obscuraFetch: async () => { obscuraCalls += 1; return { ok: true, text: '不該用到' }; },
+  });
+  const result = await callTool('web_fetch', { url: 'https://example.com/appleinsider' });
+  assert.equal(result.isError, false);
+  const parsed = parseEnvelope(result.content[0].text);
+  assert.equal(parsed.source, 'flaresolverr');
+  assert.match(parsed.text, /Siri AI in Safari/);
+  assert.equal(flaresolverrCalls, 1);
+  assert.equal(obscuraCalls, 0, '403 不交給 obscura，先交給 FlareSolverr');
+});
+
+test('web_fetch keeps the 403 error when FlareSolverr fails or returns a challenge', async () => {
+  const failed = loadWebTools({
+    safeFetch: async () => ({
+      url: 'https://example.com/appleinsider',
+      statusCode: 403,
+      truncated: false,
+      body: '<html><head><title>Forbidden</title></head><body>blocked</body></html>',
+    }),
+    webSearch: async () => { assert.fail('web_fetch 不应走 webSearch'); },
+    searchConfig: { flaresolverrURL: 'http://127.0.0.1:8191' },
+    flaresolverrFetch: async () => ({ ok: false, reason: 'fixture: timeout' }),
+  });
+  const down = await failed('web_fetch', { url: 'https://example.com/appleinsider' });
+  assert.equal(down.isError, true);
+  assert.match(down.content[0].text, /403|機器人驗證/);
+
+  const challenge = loadWebTools({
+    safeFetch: async () => ({
+      url: 'https://example.com/appleinsider',
+      statusCode: 403,
+      truncated: false,
+      body: '<html><head><title>Forbidden</title></head><body>blocked</body></html>',
+    }),
+    webSearch: async () => { assert.fail('web_fetch 不应走 webSearch'); },
+    searchConfig: { flaresolverrURL: 'http://127.0.0.1:8191' },
+    flaresolverrFetch: async (url) => ({
+      ok: true,
+      url,
+      statusCode: 200,
+      truncated: false,
+      body: '<html><head><title>Just a moment...</title></head><body>challenge</body></html>',
+    }),
+  });
+  const stillBlocked = await challenge('web_fetch', { url: 'https://example.com/appleinsider' });
+  assert.equal(stillBlocked.isError, true, 'FlareSolverr 回驗證頁時不能當成成功');
+  assert.match(stillBlocked.content[0].text, /HTTP 403|機器人驗證/);
+
+  const privateUrl = loadWebTools({
+    safeFetch: async () => ({
+      url: 'https://example.com/appleinsider',
+      statusCode: 403,
+      truncated: false,
+      body: '<html><head><title>Forbidden</title></head><body>blocked</body></html>',
+    }),
+    webSearch: async () => { assert.fail('web_fetch 不应走 webSearch'); },
+    searchConfig: { flaresolverrURL: 'http://127.0.0.1:8191' },
+    flaresolverrFetch: async (url) => ({ ok: true, url: 'http://192.168.1.1/', statusCode: 200, truncated: false, body: '<html><body>內網</body></html>' }),
+    validateUrl: async () => { throw new Error('禁止訪問內網'); },
+  });
+  const redirected = await privateUrl('web_fetch', { url: 'https://example.com/appleinsider' });
+  assert.equal(redirected.isError, true, 'FlareSolverr 轉到內網時不能回正文');
+  assert.match(redirected.content[0].text, /HTTP 403/);
 });
 
 test('web_fetch keeps the direct text when obscura fails or is not configured', async () => {
@@ -154,7 +281,7 @@ test('web_fetch does not render 4xx HTML or Google export login pages', async ()
   });
   const signedOut = await login('web_fetch', { url: 'https://docs.google.com/document/d/abc/edit' });
   assert.equal(signedOut.isError, true);
-  assert.match(signedOut.content[0].text, /登录页/);
+  assert.match(signedOut.content[0].text, /登入頁/);
   assert.equal(calls, 0, '404 與 Google export 登入頁都不該開瀏覽器');
 });
 

@@ -275,11 +275,15 @@ DSH 的 `llm-hedge` settings 命名空間。
 | `webSearch.allowPrivate` | 允許 http / 私有位址（自架實例要開，預設 `false`） |
 | `webSearch.maxResults` | 單次回傳幾條，預設 8 |
 | `webSearch.obscuraContainer` | obscura 容器名稱，例如 `dc-bridge-obscura`；留空 = 不用。HTML 頁面會交給它用無頭瀏覽器渲染，設定在 `deploy/obscura/` |
+| `webSearch.flaresolverrURL` | 自架 FlareSolverr 的根網址，例如 `http://127.0.0.1:8191`；403／驗證頁用它過 challenge。留空 = 不用 |
 | `webSearch.firecrawlURL` | 自架 Firecrawl 的根網址，例如 `http://127.0.0.1:3002`；obscura 沒設定或失敗時的後備。留空 = 不用。設定在 `deploy/firecrawl/` |
 | `webSearch.firecrawlApiKey` | Firecrawl 的 API key；自架預設沒有認證，留空即可 |
 | `webSearch.firecrawlApiKeyEnv` | 要從環境變數讀金鑰時的名字，預設 `FIRECRAWL_API_KEY` |
 
 SearXNG 實例必須在 `settings.yml` 的 `search.formats` 裡開啟 `json`，否則只會回 HTML（工具會明確報錯）。
+
+FlareSolverr 是伺服器上的獨立服務，沒有放進這個 repo 的 `deploy/`；`webSearch.flaresolverrURL`
+只填端點，綁定與認證由那台機器管理。
 
 GIF 走 GIPHY，設定在 `config.json` 最外層的 `giphy` 段：
 
@@ -1692,7 +1696,8 @@ Qdrant 記得只綁 `127.0.0.1` 或設 API key：這份歸檔是完整的頻道�
   回作者、正文、回覆與引用；原站是 SPA，直接抓只會拿到 CSS。需要登入或已刪除時回提示卡片的原文並說「沒有正文」。
   HTML 頁面在 `webSearch.obscuraContainer` 有設定時，會交給 Docker 裡的 obscura 無頭瀏覽器渲染，回傳的 JSON 多一個
   `"source": "obscura"`；沒設定或失敗才用 `webSearch.firecrawlURL` 的 Firecrawl（`"source": "firecrawl"`）。
-  兩個都沒設定就不會把網址送出去。
+  直接抓回 403 或驗證頁、而且有設定 `webSearch.flaresolverrURL` 時，會先交給 FlareSolverr 過 challenge，
+  成功後回 `"source": "flaresolverr"`；失敗才保留原本的錯誤。都沒設定就不會把網址送出去。
   HTML 會抽 `og:title`／`og:description`／`<title>` 與可見文字；只有標題、沒有正文時明講「只有標題」。
   有驗證頁特徵（任何狀態碼）就回 `isError`「機器人驗證」；其他 403／503 說網站拒絕訪問，其他 4xx／5xx 帶狀態碼；不會把驗證頁 HTML 當正文
 - `mcp__prts__*`（24 個，全部唯讀）：明日方舟 PRTS Wiki 與遊戲資料。`search_prts` 找詞條、`get_operator_basic_info`

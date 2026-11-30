@@ -86,4 +86,14 @@ test('obscuraRender：驗證頁文字不算正文', async () => {
   });
   assert.equal(result.ok, false);
   assert.match(result.reason, /機器人驗證/);
+
+  const cloudflare = await obscuraRender('https://example.com/a', config(), {
+    run: async () => ({
+      stdout: 'appleinsider.com\n\n## Performing security verification\n\n'
+        + 'This website uses a security service to protect against malicious bots.\n\n'
+        + '## Verification successful. Waiting for appleinsider.com to respond',
+    }),
+  });
+  assert.equal(cloudflare.ok, false);
+  assert.match(cloudflare.reason, /機器人驗證/);
 });

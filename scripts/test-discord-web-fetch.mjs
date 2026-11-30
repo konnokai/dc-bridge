@@ -170,5 +170,5 @@ test('binary bodies are reported as unreadable, not handed over as text', () => 
     body: Buffer.from([0x1f, 0x8b, 0x08, 0, 0, 0, 0, 0, 0x04, 0x03]).toString('utf8'),
   });
   assert.equal(verdict.isError, true);
-  assert.match(verdict.text, /无法解析正文/);
+  assert.match(verdict.text, /無法解析正文/);
 });

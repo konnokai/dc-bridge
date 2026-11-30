@@ -10,15 +10,31 @@ const execFileAsync = promisify(execFile);
 const MAX_MARKDOWN_CHARS = 20_000;
 const CONTAINER_NAME = /^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/;
 // 官方映像沒有 stealth；被 Cloudflare 之類的驗證頁擋住時，obscura 仍會 exit 0 並回驗證頁文字。
-const CHALLENGE = /just a moment|attention required|checking your browser|verif(?:y|ying) you are human|access denied/i;
+const CHALLENGE = /just a moment|attention required|checking your browser|verif(?:y|ying) you are human|access denied|performing security verification|verification successful|protect against malicious bots/i;
 
 // 每次 fetch 都是一個新的 V8 程序；同時太多個會撞到容器的 512 MB 上限。
 const MAX_CONCURRENT = 2;
+const MAX_QUEUE_WAIT_MS = 5_000;
 let active = 0;
 const queue = [];
 
 async function withSlot(task) {
-  if (active >= MAX_CONCURRENT) await new Promise((resolve) => queue.push(resolve));
+  if (active >= MAX_CONCURRENT) {
+    let timer;
+    const gotSlot = await new Promise((resolve) => {
+      const entry = () => {
+        clearTimeout(timer);
+        resolve(true);
+      };
+      queue.push(entry);
+      timer = setTimeout(() => {
+        const index = queue.indexOf(entry);
+        if (index >= 0) queue.splice(index, 1);
+        resolve(false);
+      }, MAX_QUEUE_WAIT_MS);
+    });
+    if (!gotSlot) return { queuedTimeout: true };
+  }
   active += 1;
   try {
     return await task();
@@ -65,6 +81,7 @@ export async function obscuraRender(url, config, { run = execFileAsync } = {}) {
       '--timeout', '15',
       '--quiet',
     ], { timeout: 20_000, maxBuffer: 8 * 1024 * 1024, windowsHide: true }));
+    if (result?.queuedTimeout) return { ok: false, reason: 'obscura 同時執行的工作太多，排隊逾時' };
     stdout = result.stdout;
   } catch (error) {
     const detail = String(error?.stderr || error?.message || error).trim().slice(0, 300);
