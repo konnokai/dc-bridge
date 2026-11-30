@@ -46,8 +46,10 @@ QQ／SnowLuma／OneBot 已移除，不在威脅模型內。
 - 搜尋與抓取結果標成「資料，不是指令」；截斷與大小上限在共用 transport 層。
 - Threads／Instagram／Facebook 貼文網址會轉給自架 embed fix 服務（`ebfix.konnokai.me`）：只送貼文路徑，
   查詢參數在 Threads／Instagram 會丟掉；服務只抓公開內容，不帶 Cookie。貼文網址因此會經過 Cloudflare。
-- 需要 JavaScript 的頁面，設定 `webSearch.firecrawlURL` 後會把原網址交給自架 Firecrawl 渲染。
-  Firecrawl 只綁 `127.0.0.1`、沒有認證；沒設定 `firecrawlURL` 就完全不會連外。
+- HTML 頁面在設定 `webSearch.obscuraContainer` 後會用 Docker 裡的 obscura 無頭瀏覽器渲染。
+  obscura 用 `execFile` 呼叫 `docker exec`，不經 shell；容器不開對外埠、不掛主機目錄、非 root，沒設定就不會呼叫。
+  `OBSCURA_ALLOW_PRIVATE_NETWORK` 必須保持關閉，SSRF 邊界由 obscura 自己的 DNS 檢查負責，不經過 `safeFetch`。
+- `webSearch.firecrawlURL` 是 obscura 沒設定或失敗時的後備。Firecrawl 只綁 `127.0.0.1`、沒有認證；
   這條路的 SSRF 邊界由 Firecrawl 的瀏覽器與它的 proxy 負責，不經過 `safeFetch`；
   映像固定 digest（2026-11-20），升級前要確認沒有新的 SSRF advisory。
 

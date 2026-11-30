@@ -1,0 +1,21 @@
+# obscura 只給 web_fetch 用：容器不開對外埠，bridge 用 docker exec 呼叫 /obscura fetch。
+# 映像固定 digest（2026-11-30 的 latest）；升級前先看 release notes 與 SSRF 變更。
+services:
+  obscura:
+    image: h4ckf0r0day/obscura@sha256:e70c2abc925f2194c9338762075432c69328032cae220d77393f1495e90c601a
+    container_name: dc-bridge-obscura
+    user: "65532:65532"
+    # serve 只讓容器保持執行；不開放 CDP 連線，fetch 走 docker exec。
+    command: ["serve", "--port", "9222", "--host", "127.0.0.1", "--max-connections", "0"]
+    environment:
+      OBSCURA_SCRIPT_DEADLINE_MS: "20000"
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 512m
+    pids_limit: 256

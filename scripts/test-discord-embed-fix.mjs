@@ -217,5 +217,5 @@ test('view_message 與 web_fetch 都有接上 embed fix', () => {
   const mcp = fs.readFileSync(path.join(REPO_ROOT, 'src', 'mcp-web-search-safe.js'), 'utf8');
   assert.match(mcp, /embedFixTarget\(url\)/, 'web_fetch 先認 Threads／Instagram／Facebook');
   assert.match(mcp, /fetchEmbedFixPost\(url\)/, 'web_fetch 走同一條解析');
-  assert.match(mcp, /firecrawlFallback\(url\)/, '只有框架的頁面交給 Firecrawl');
+  assert.match(mcp, /function renderFallback\(url/, '只有框架的頁面交給瀏覽器渲染');
 });

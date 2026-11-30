@@ -52,7 +52,9 @@ const defaultConfig = Object.freeze({
   maxTokens: 4096,
   maxResults: 8,
   timeoutMs: DEFAULT_TIMEOUT_MS,
-  // 自架 Firecrawl：需要 JS 才長出內容的頁面用它渲染。留空就停用。
+  // obscura：需要 JS 才長出內容的頁面用它渲染。留空就停用。
+  obscuraContainer: '',
+  // 自架 Firecrawl：obscura 沒設定或失敗時的後備。留空就停用。
   firecrawlURL: '',
   firecrawlApiKey: '',
   firecrawlApiKeyEnv: 'FIRECRAWL_API_KEY'
@@ -88,6 +90,7 @@ export function loadSearchConfig(root) {
     maxTokens: num(raw.maxTokens, defaultConfig.maxTokens, 256, 8192),
     maxResults: num(raw.maxResults, defaultConfig.maxResults, 1, 20),
     timeoutMs: num(raw.timeoutMs, defaultConfig.timeoutMs, 5000, 120000),
+    obscuraContainer: typeof raw.obscuraContainer === 'string' ? raw.obscuraContainer.trim() : '',
     firecrawlURL: typeof raw.firecrawlURL === 'string' ? raw.firecrawlURL.trim().replace(/\/+$/, '') : '',
     firecrawlApiKey: typeof raw.firecrawlApiKey === 'string' ? raw.firecrawlApiKey.trim() : '',
     firecrawlApiKeyEnv: typeof raw.firecrawlApiKeyEnv === 'string' && raw.firecrawlApiKeyEnv.trim()

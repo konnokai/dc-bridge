@@ -18,7 +18,8 @@ import { safeFetch } from './safe-fetch.js';
 import { embedFixLines, embedFixTarget, fetchEmbedFixPost } from './core/embed-fix.mjs';
 import { fetchVerdict } from './core/fetch-verdict.mjs';
 import { firecrawlScrape } from './core/firecrawl.mjs';
-import { normalizeWebFetchUrl } from './core/web-content.mjs';
+import { obscuraRender } from './core/obscura.mjs';
+import { isHtml, normalizeWebFetchUrl } from './core/web-content.mjs';
 import { fetchTwitterPost, twitterPostLines, twitterStatusId } from './core/twitter-post.mjs';
 import { loadSearchConfig, webSearch } from './web-search.js';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
@@ -72,33 +73,50 @@ function untrustedData(data, maxChars = UNTRUSTED_MAX_CHARS) {
 // web_fetch 会跟随重定向，所以白名单必须交给 safeFetch 逐跳校验；默认不限，只有这里收窄。
 const WEB_FETCH_OPTS = { allowProtocols: ['https:'], allowPorts: [443] };
 
-/**
- * 直接抓只拿到「只有标题」的页面（SPA、要靠 JS 才长出内容的页面）：改用自架 Firecrawl 渲染。
- * 没设定 firecrawlURL 就回 null，调用端照原本的结果走。
- */
-async function firecrawlFallback(url) {
-  const config = loadSearchConfig(projectRoot());
-  // 沒設定就不連外：不能因為「可能會用到」就把群友的網址送給另一個服務。
-  if (!config.firecrawlURL) return null;
-  let result;
-  try {
-    result = await firecrawlScrape(url, config);
-  } catch (error) {
-    return { content: [{ type: 'text', text: `网页需要 JavaScript 才能显示正文，Firecrawl 也失敗：${error?.message ?? error}` }], isError: true };
-  }
-  if (!result.ok) return null;
+/** 渲染結果換成模型看得懂的 JSON；標題／說明沿用直接抓到的 metadata。 */
+function renderedResult(result, meta, source) {
   const payload = {
     url: result.url,
-    title: result.title,
-    description: result.description,
+    title: result.title || meta.title || '',
+    description: result.description || meta.description || '',
     text: result.text,
-    source: 'firecrawl',
+    source,
     ...(result.truncated ? { note: '正文太長，只留前 20000 字' } : {}),
   };
   return { content: [{ type: 'text', text: untrustedData(JSON.stringify(payload, null, 2), 0) }], isError: false };
 }
 
-/** fetchVerdict 说「只有标题，没有正文」（或者干脆没有正文）时，才值得再让 Firecrawl 试一次。 */
+/**
+ * 直接抓只拿到框架或验证页时，改用本机浏览器渲染。
+ * obscura 轻量，HTML 一律先交给它；Firecrawl 只在框架页才用，避免多开一次 Chromium。
+ * 两个都没设定或都失败就回 null，调用端照原本的结果走。
+ */
+async function renderFallback(url, meta = {}, reason = 'shell', minChars = 0) {
+  const config = loadSearchConfig(projectRoot());
+  if (config.obscuraContainer) {
+    try {
+      const rendered = await obscuraRender(url, config);
+      // 一般 HTML 已經有直接抓到的正文時，只採用明顯更長的渲染結果；
+      // 避免 obscura 轉出來的導覽列或短頁蓋掉原本完整的內容。
+      if (rendered.ok && (reason !== 'html' || rendered.text.length > minChars)) {
+        return renderedResult(rendered, meta, 'obscura');
+      }
+      if (!rendered.ok) console.error(`obscura 渲染失敗：${rendered.reason}`);
+    } catch (error) {
+      console.error(`obscura 渲染失敗：${error?.message ?? error}`);
+    }
+  }
+  if (!config.firecrawlURL || reason === 'html') return null;
+  try {
+    const result = await firecrawlScrape(url, config);
+    if (result.ok) return renderedResult(result, meta, 'firecrawl');
+  } catch (error) {
+    console.error(`Firecrawl 渲染失敗：${error?.message ?? error}`);
+  }
+  return null;
+}
+
+/** fetchVerdict 说「只有标题，没有正文」时，才值得再让渲染器试一次。 */
 function onlyShell(text) {
   try {
     const data = JSON.parse(text);
@@ -133,7 +151,7 @@ server.tool(
 
 server.tool(
   'web_fetch',
-  '只读抓取 HTTPS（443 端口）网页正文，返回标题、说明与可见文字。X／Twitter 贴文（含 fixvx、fixupx、fxtwitter、vxtwitter 转址）改用 FxEmbed 公开 API 返回作者、正文与媒体；Threads／Instagram／Facebook 贴文改走自架 embed fix 服务，返回作者、正文、回覆与引用；Google Docs／Slides／Sheets 会自动改写成公开 export；只拿到登录页、提示卡片或只有标题时会明说。要靠 JavaScript 才长出来的页面，设定 config.json 的 webSearch.firecrawlURL 后会改用自架 Firecrawl 渲染。禁止访问内网/本机地址，不执行任何本地操作。',
+  '只读抓取 HTTPS（443 端口）网页正文，返回标题、说明与可见文字。X／Twitter 贴文（含 fixvx、fixupx、fxtwitter、vxtwitter 转址）改用 FxEmbed 公开 API 返回作者、正文与媒体；Threads／Instagram／Facebook 贴文改走自架 embed fix 服务，返回作者、正文、回覆与引用；Google Docs／Slides／Sheets 会自动改写成公开 export；只拿到登录页、提示卡片或只有标题时会明说。HTML 页面在设定 config.json 的 webSearch.obscuraContainer 后会改用 obscura 无头浏览器渲染，没设定或失败才用 webSearch.firecrawlURL。禁止访问内网/本机地址，不执行任何本地操作。',
   { url: z.string().describe('要抓取的 https URL') },
   async ({ url }) => {
     try {
@@ -150,17 +168,33 @@ server.tool(
         if (post.ok) {
           return { content: [{ type: 'text', text: untrustedData(embedFixLines(post).join('\n'), 0) }], isError: false };
         }
-        // 提示卡片（需登入／已刪除）是平台自己說的，Firecrawl 也不會多出正文；不要拿導覽列充當內容。
-        const rescued = post.status ? null : await firecrawlFallback(social.originalUrl);
+        // 提示卡片（需登入／已刪除）是平台自己說的，渲染也不會多出正文；不要拿導覽列充當內容。
+        const rescued = post.status ? null : await renderFallback(social.originalUrl);
         if (rescued) return rescued;
         return { content: [{ type: 'text', text: `抓取失败：${post.reason}` }], isError: true };
       }
       const target = normalizeWebFetchUrl(url);
       const result = await safeFetch(target.url, 50000, WEB_FETCH_OPTS);
       const verdict = fetchVerdict(result, { expectText: target.expectText });
-      if (!verdict.isError && onlyShell(verdict.text)) {
+      const status = Number(result.statusCode);
+      const okStatus = !Number.isFinite(status) || (status >= 200 && status < 300);
+      const shell = !verdict.isError && onlyShell(verdict.text);
+      // obscura 连一般 HTML 也渲染，确保看到 JavaScript 长出来的内容；验证页不交给它，
+      // 官方映像没有 stealth，渲染出来只会是另一份验证页。
+      const renderReason = shell ? 'shell' : (okStatus && isHtml(result.body) ? 'html' : '');
+      if (!target.expectText && renderReason) {
+        const meta = {};
+        let directChars = 0;
+        if (!verdict.isError) {
+          try {
+            const data = JSON.parse(verdict.text);
+            meta.title = data.title;
+            meta.description = data.description;
+            directChars = String(data.text ?? '').length;
+          } catch {}
+        }
         // 用 safeFetch 驗證過、實際抓到的網址；原始輸入可能夾著文字或 http。
-        const rescued = await firecrawlFallback(result.url);
+        const rescued = await renderFallback(result.url, meta, renderReason, directChars);
         if (rescued) return rescued;
       }
       const text = verdict.isError ? verdict.text : untrustedData(verdict.text, 0);

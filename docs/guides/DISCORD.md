@@ -274,7 +274,8 @@ DSH 的 `llm-hedge` settings 命名空間。
 | `webSearch.searxngURL` | SearXNG 的 `/search` 端點，例如 `http://192.168.1.1:58918/search` |
 | `webSearch.allowPrivate` | 允許 http / 私有位址（自架實例要開，預設 `false`） |
 | `webSearch.maxResults` | 單次回傳幾條，預設 8 |
-| `webSearch.firecrawlURL` | 自架 Firecrawl 的根網址，例如 `http://127.0.0.1:3002`；留空 = 不用。設定在 `deploy/firecrawl/` |
+| `webSearch.obscuraContainer` | obscura 容器名稱，例如 `dc-bridge-obscura`；留空 = 不用。HTML 頁面會交給它用無頭瀏覽器渲染，設定在 `deploy/obscura/` |
+| `webSearch.firecrawlURL` | 自架 Firecrawl 的根網址，例如 `http://127.0.0.1:3002`；obscura 沒設定或失敗時的後備。留空 = 不用。設定在 `deploy/firecrawl/` |
 | `webSearch.firecrawlApiKey` | Firecrawl 的 API key；自架預設沒有認證，留空即可 |
 | `webSearch.firecrawlApiKeyEnv` | 要從環境變數讀金鑰時的名字，預設 `FIRECRAWL_API_KEY` |
 
@@ -1689,8 +1690,9 @@ Qdrant 記得只綁 `127.0.0.1` 或設 API key：這份歸檔是完整的頻道�
   改用 FxEmbed 公開 API（`api.fxtwitter.com`）回作者、正文與媒體清單；貼文 ID 會送給第三方，不用金鑰。
   Threads／Instagram／Facebook 貼文只換網域打自架 embed fix 服務（`ebfix.konnokai.me`、`ig.`／`fb.` 子網域），
   回作者、正文、回覆與引用；原站是 SPA，直接抓只會拿到 CSS。需要登入或已刪除時回提示卡片的原文並說「沒有正文」。
-  直接抓只拿到標題、沒有正文時（通常是靠 JavaScript 才長出內容的頁面），若 `webSearch.firecrawlURL` 有設定，
-  會再交給自架 Firecrawl 渲染，回傳的 JSON 多一個 `"source": "firecrawl"`；沒設定就不會把網址送出去。
+  HTML 頁面在 `webSearch.obscuraContainer` 有設定時，會交給 Docker 裡的 obscura 無頭瀏覽器渲染，回傳的 JSON 多一個
+  `"source": "obscura"`；沒設定或失敗才用 `webSearch.firecrawlURL` 的 Firecrawl（`"source": "firecrawl"`）。
+  兩個都沒設定就不會把網址送出去。
   HTML 會抽 `og:title`／`og:description`／`<title>` 與可見文字；只有標題、沒有正文時明講「只有標題」。
   有驗證頁特徵（任何狀態碼）就回 `isError`「機器人驗證」；其他 403／503 說網站拒絕訪問，其他 4xx／5xx 帶狀態碼；不會把驗證頁 HTML 當正文
 - `mcp__prts__*`（24 個，全部唯讀）：明日方舟 PRTS Wiki 與遊戲資料。`search_prts` 找詞條、`get_operator_basic_info`
