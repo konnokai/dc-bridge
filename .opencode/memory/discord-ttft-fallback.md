@@ -22,6 +22,14 @@ description: TTFT hedge 的量測、DSH 外掛設計、設定同步、憑證 API
 - 空的 `reasoningEffort` 表示不指定，讀取 `config.json` 時必須保留空字串；只有欄位缺失才使用 `max`。備援空 effort 也不能繼承主線 effort。
 - 模型目錄來自 DSH `session/modelCatalog`。選擇時必須保存 provider + model，因為相同模型在不同 provider 的 id 可能不同。
 
+## DSH 重試政策（2026-11-30）
+
+- `dsh-llm-retry` 只讀實際 route 的 `providerRetryPolicy`，不會沿 hedge route 查主線 provider 的 policy。Command Code 0.19.2 的 reasoning-only 重試因此不適用於 `provider=hedge`。
+- `dsh-llm-hedge` 自己宣告凍結的 normal policy：同一個 step 的所有錯誤碼共用最多 3 次重試；錯誤碼為 `EMPTY_RESPONSE`、`REASONING_LIMIT`、`RATE_LIMIT`、`THROTTLED`、`SERVER`、`TIMEOUT`、`TRANSPORT`；backoff 為 500 ms 起、最多 10 秒、jitter 0.1。
+- Hedge 的 policy 在 route 註冊時取得，主線 provider 之後才註冊；清單寫在 hedge 外掛，不會隨主線設定自動變更。重試可能再次消耗完整模型額度，因此次數有上限。
+- 每次重試都從主線重新開始，不會轉用備援；`REASONING_LIMIT` 重試可能再消耗最多 65,536 個 reasoning tokens，最壞共送出 4 次。這類回合可能超過橋接的 5 分鐘 `TURN_RELEASE_MS`，閘門會先放下一批，而 DSH 會在同一 session 排隊。加入這份 policy 也讓原先預設 5 次的其他列入錯誤碼改為共用 3 次。
+- 回歸檢查：`node scripts/test-discord-hedge.mjs` 與 `npm run test:discord` 通過（45/45 scripts）。
+
 ## DSH 0.2.1-rc.2 限制與憑證 API
 
 - `settings.get(ns)` 不存在；`settings.describe().value` 在 `settings.update` 後可能仍是舊值。外掛以 `describe()` 的 `value` 加 `user` 層覆蓋，並快取 2 秒。橋接推送前會驗證設定；直接手改 DSH 設定可能繞過驗證。

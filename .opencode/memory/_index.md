@@ -55,7 +55,7 @@
 - [[discord-video-subtitles]] — view_message 的 YouTube 連結影片字幕支援：yt-dlp、VTT 解析、章節、直連網址、縮排、白名單
 - [[discord-asr]] — Discord 語音與影音轉錄：mlx-audio、同步／背景工作、來源限制與 prompt 安全處理
 - [[discord-mlx-idle-unload]] — Mac mini mlx_audio 的 TTS／ASR 閒置卸載、記憶體回收與升級風險
-- [[discord-web-fetch]] — Google Docs/Slides/Sheets export、HTML 抽取、Content-Encoding 解壓與二進位 guard、normalizeWebFetchUrl 回 {url, expectText}
+- [[discord-web-fetch]] — Google export、HTML 抽取、Obscura／FlareSolverr 後備、時間與回應上限、最終 URL 驗證及 SSRF 殘餘風險
 - [[discord-social-post-fetch]] — ebfix 社群貼文正文優先抓取、可選 Firecrawl shell fallback 與部署安全界線
 - [[discord-web-search]] — provider（DeepSeek/Bing/SearXNG）設定、SearXNG 踩坑與 DSH 每回合搜尋上限
 - [[discord-dev-feedback-console]] — 控制台回饋「複製 prompt」按鈕與欄寬
@@ -98,5 +98,5 @@
 - [[discord-trade]] — 台股模擬交易：官方行情補一般股、ETF 白名單規則、漲跌停與稅率、結算、Bot 交易員及控制台
 - [[discord-twitter-post]] — X／Twitter 貼文用 FxEmbed 公開 API 解析：模組、view_message/web_fetch 整合、預算、媒體、測試（回饋 df_mw7etjk73dae52）
 - [[discord-run-script-sandbox]] — run_script 沙箱：一次性 Docker 容器、無網路、無主機檔案、非 root；只看 sandbox.channels、不再要求 owner，任何能放文字進會話的人都能觸發；兩 image、逾時 5~30 秒、控制台只編 enabled/channels (2026-11-07)
-- [[discord-security-baseline]] — SnowLuma EULA 合規、state/ ACL 收緊、start.bat 前置、run_script 沙箱觸發範圍與殘存風險
+- [[discord-security-baseline]] — SnowLuma EULA 合規、state/ ACL、run_script 沙箱與 FlareSolverr 殘存風險
 - [[discord-sensitive-gate]] — 敏感閘門擋下時回報命中種類與片段、繁中關鍵字與表情目錄比對修正（commit 6c5f981）

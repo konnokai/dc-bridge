@@ -1,6 +1,6 @@
 ---
 name: discord-security-baseline
-description: SnowLuma EULA 合規與 state/ ACL 收緊的不變量與守衛
+description: SnowLuma 合規、state/ ACL、run_script 隔離與已知 SSRF 風險
 ---
 
 - L6 合規不變量：本專案只探測、不部署 SnowLuma（EULA §5.4）；`start_snowluma`／`stop_snowluma` 與 `snowluma.allowProcessControl` 已移除，audit guard 防止复活。
@@ -8,6 +8,11 @@ description: SnowLuma EULA 合規與 state/ ACL 收緊的不變量與守衛
 - `scripts/harden-state-acl.mjs` 任何路徑都以 0 退出、绝不阻断启动；提权重试被 `--elevated` 短路防遞迴；`start.bat` 在啟動橋接前呼叫，且 `start.bat` 保持純 ASCII + CRLF。
 - 2026-11-17 Discord 新建 `state/` 使用 POSIX mode `0700`；session 與 session-preset 暫存檔使用 `0600` 再替換目標檔。這不取代 Windows ACL 收緊。
 - 刪除公開 repo 的檔案不會清除 Git 歷史；歷史中的真實識別資料仍應視為已曝光。
+
+### FlareSolverr 網頁後備（2026-11-30）
+
+- `webSearch.flaresolverrURL` 只由操作者設定；`web_fetch` 先以 `safeFetch` 驗證目標 URL，再把被擋的 URL 交給 FlareSolverr。最終轉址 URL 也會再驗證。
+- 最終 URL 驗證不會檢查 Chromium 載入的子資源；頁面 JS 仍可能把內網回應寫進 DOM。測試機上的 FlareSolverr 曾確認綁 `0.0.0.0:8191-8192` 且無認證，該次部署沒有改服務網路設定。另 3 MB 回應上限只看 `Content-Length`，不是串流硬限制。這些風險仍需在部署或擴大使用前處理，詳見 [[discord-web-fetch]]。
 
 `run_script` 沙箱（2026-11-07 後）：
 
