@@ -237,6 +237,11 @@ pm2 logs dc-bridge
 - 備援只影響那一次請求；主線本來就快時完全不會打備援。已經收到第一個 token、或工具已經開始跑，
   就不會再啟動備援。
 - `ttftTimeoutMs` 仍是最後上限：主線和備援都卡住時，橋接在 30 秒取消這一輪。
+- `hedge` 這條 route 自己宣告 DSH 的重試政策：錯誤碼落在
+  `REASONING_LIMIT`、`EMPTY_RESPONSE`、`RATE_LIMIT`、`THROTTLED`、`SERVER`、`TIMEOUT`、`TRANSPORT`
+  時最多重試 3 次，同一個 step 裡所有錯誤碼共用這 3 次；不在清單裡的錯誤不走這份 policy（別的 listener
+  仍可能接手，例如上下文壓縮）。DSH 的 `dsh-llm-retry` 只讀 route 宣告的 policy，不會去問主線
+  provider，所以清單寫死在 `plugins/dsh-llm-hedge/lib/index.js`，換主線也不會跟著變。
 
 `dsh` 段使用這些欄位（`baseUrl`、`provider`、`model`、`reasoningEffort`、`authToken`、`allowRemote`）。
 預設是 `commandcode` / `deepseek/deepseek-v4.1-flash`（橋接的內建預設，走 DSH 的

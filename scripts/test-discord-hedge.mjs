@@ -180,6 +180,13 @@ console.log('## dsh-llm-hedge');
   const info = await metaAdapter.resolveModel('hedge', 'primary/model');
   ok(info.provider === 'hedge' && info.id === 'primary/model' && info.name === 'primary model', '模型資訊換成 hedge provider');
 
+  // 重試政策：dsh-llm-retry 只讀這條 route 的宣告，不會去問主線 provider。
+  const policyAdapter = new HedgeAdapter(fakeCtx(), config({}));
+  const policy = policyAdapter.providerRetryPolicy('hedge');
+  ok(policy.mode === 'normal' && policy.maxRetries === 3, '重試政策最多 3 次');
+  ok(policy.retryableCodes.includes('REASONING_LIMIT'), '重試政策含 REASONING_LIMIT');
+  ok(Object.isFrozen(policy) && Object.isFrozen(policy.retryableCodes), '重試政策不可變');
+
   // 主線指回 hedge 會無限遞迴，必須直接拒絕。
   const recursive = fakeCtx({ primary: { delayMs: 1 } });
   const recursiveAdapter = new HedgeAdapter(recursive, config({ primaryProvider: 'hedge' }));

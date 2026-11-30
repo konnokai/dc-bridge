@@ -14,6 +14,26 @@ export const inject = ['llm', 'settings'];
 
 const HEDGE = 'hedge';
 
+// DSH 的 dsh-llm-retry 只讀這條 route 自己的 policy，不會去問主線 provider。
+// 宣告時主線外掛還不一定註冊（bundle 順序在 hedge 後面），所以清單只能寫死：
+// 跟 commandcode 外掛一致，重試次數壓在 3，避免思考迴圈一路重試燒額度。
+const RETRY_POLICY = Object.freeze({
+  mode: 'normal',
+  maxRetries: 3,
+  retryableCodes: Object.freeze([
+    'EMPTY_RESPONSE',
+    'REASONING_LIMIT',
+    'RATE_LIMIT',
+    'THROTTLED',
+    'SERVER',
+    'TIMEOUT',
+    'TRANSPORT',
+  ]),
+  initialDelayMs: 500,
+  maxDelayMs: 10_000,
+  jitterRatio: 0.1,
+});
+
 export const Config = z.object({
   enabled: z.boolean().default(false).extra('volatile', true),
   afterMs: z.number().default(12000).extra('volatile', true),
@@ -132,8 +152,8 @@ export class HedgeAdapter {
     return { id: provider, name: 'Hedge（主線 + 備援）' };
   }
 
-  providerRetryPolicy() {
-    return undefined;
+  providerRetryPolicy(_provider) {
+    return RETRY_POLICY;
   }
 
   imageRequestPricing() {
