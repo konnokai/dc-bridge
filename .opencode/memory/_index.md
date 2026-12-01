@@ -49,7 +49,7 @@
 - [[discord-channel-notes]] — 頻道筆記與頻道標籤兩套記憶的收斂；摘要 301 字上限、19 條別名回填、測試保護力
 - [[discord-chatty-channels]] — chattyChannels 主動參與、followup；讓位／純媒體閘門影子狀態、觀察結果與伺服器 log 查詢方式
 - [[discord-codex-quota]] — Codex 額度查詢（app-server JSON-RPC）、生圖守門 15%/5%、快照、5 小時窗口重置 ping（最新 Luna test）
-- [[discord-commandcode-provider]] — Command Code provider switch：預設 provider/model、價目表別名、額度 API 與每月 $70 shortcut（2026-11-07）
+- [[discord-commandcode-provider]] — Command Code provider／額度與定價、DSH 0.19.3 思考迴圈早停及包裝 provider 重試邊界
 - [[discord-jev-decision-gate]] — Jev 普通對話閘門成本結論，以及黑話候選分流、控制台門檻與 auto 區間驗證（2026-11-16）
 - [[discord-quiet-gate]] — 安靜期間 /send 閘門擋 send_message/send_sticker/create_poll
 - [[discord-video-subtitles]] — view_message 的 YouTube 連結影片字幕支援：yt-dlp、VTT 解析、章節、直連網址、縮排、白名單
