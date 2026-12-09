@@ -104,6 +104,17 @@ docker pull node:24-alpine
 伺服器的 node 與 pm2 不在非互動 shell 的 PATH，手動下指令時要先
 `export PATH="$HOME/.nvm/versions/node/v26.12.1/bin:$PATH"`。
 
+YouTube 影片連結（`view_message`）需要 `yt-dlp`，而且要放在 pm2 程序的 PATH 裡。
+用 pipx 裝，再連進 node 的 bin（這個目錄已經在 pm2 的 PATH）：
+
+```bash
+pipx install yt-dlp
+ln -sf "$HOME/.local/bin/yt-dlp" "$(dirname "$(command -v node)")/yt-dlp"
+yt-dlp --version
+```
+
+更新用 `pipx upgrade yt-dlp`；YouTube 改版後舊版會失效。
+
 ### 改了 MCP 工具時
 
 DSH 重啟後，用暫時的 stdio client 列出工具，確認新工具真的註冊：

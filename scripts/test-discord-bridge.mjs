@@ -81,6 +81,7 @@ import { searchGifs } from '../src/core/discord-gif.mjs';
 import { sniffImage } from '../src/media-normalize.js';
 import {
   MAX_TRANSCRIPT_CHARS,
+  SUBTITLE_LANGS,
   clipTranscript,
   fetchVideoLink,
   formatChapters,
@@ -89,6 +90,7 @@ import {
   parseVtt,
   pickSubtitleFile,
   resolveYtDlp,
+  videoLinkArgs,
   videoLinks,
 } from '../src/core/discord-video-link.mjs';
 import { resolveConsoleToken, startConsole } from '../src/core/discord-console.mjs';
@@ -4108,6 +4110,11 @@ console.log('## 8. 附件（圖片與影片）');
   ok(noBinary.ok === false && /沒給出影片資訊或字幕|找不到 yt-dlp|不可用/.test(noBinary.reason),
     'yt-dlp 跑錯 binary：回原因、不丟例外（寫檔→讀回→清理都走過）');
   ok(resolveYtDlp({}) === 'yt-dlp' || resolveYtDlp({}), '沒有設定時回候選路徑不會丟例外');
+  const linkArgs = videoLinkArgs('https://youtu.be/xyz', 'sub.%(ext)s');
+  ok(linkArgs.includes('--ignore-errors'), '某個字幕語言 429 時會繼續抓下一個語言');
+  ok(linkArgs[linkArgs.indexOf('--sub-langs') + 1] === SUBTITLE_LANGS.join(','), '字幕語言照偏好順序');
+  ok(linkArgs[linkArgs.indexOf('-o') + 1] === 'sub.%(ext)s' && linkArgs.at(-1) === 'https://youtu.be/xyz'
+    && linkArgs.includes('--skip-download'), '輸出路徑與網址放對，且不下載整支影片');
   ok(normalizeDiscordConfig({}).videoLinks.enabled === false, '影片連結預設關閉');
 
   // 影片字幕：yt-dlp 的 --print JSON 只留需要的欄位，非 http(s) 的 url 不交給 ffmpeg。

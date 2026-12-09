@@ -177,6 +177,23 @@ export function formatChapters(chapters, max = 20) {
 }
 
 /**
+ * yt-dlp 的參數。`--ignore-errors` 讓某個字幕語言被 429 擋下時繼續抓下一個，
+ * 不會因為第一個偏好語言失敗就整批沒有字幕。
+ */
+export function videoLinkArgs(url, outputTemplate) {
+  return [
+    '--no-playlist', '--no-warnings', '--no-progress', '--skip-download',
+    '--ignore-config', '--ignore-errors', '--ignore-no-formats-error', '-I', '1',
+    '--write-subs', '--write-auto-subs', '--sub-format', 'vtt', '--sub-langs', SUB_LANGS_ARG,
+    // 拼圖一格才 240px 寬，360p 就夠；高位元率只是多下載時間。
+    '-f', 'bv*[height<=360]/b[height<=360]/b',
+    '--print', PRINT_TEMPLATE, '--no-simulate',
+    '-o', outputTemplate,
+    url,
+  ];
+}
+
+/**
  * 一次 yt-dlp 拿到：抽格用的直連網址、標題／長度／章節／簡介，以及字幕文字。
  *
  * --print 自帶 --simulate（不寫任何檔），所以要加 --no-simulate 讓字幕真的落地，
@@ -190,6 +207,7 @@ export async function fetchVideoLink(url, { ytDlpPath = null, timeoutMs = 30_000
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dc-ytdlp-'));
   const outFile = path.join(dir, 'meta.json');
   const errFile = path.join(dir, 'error.txt');
+  const outTemplate = path.join(dir, 'sub.%(ext)s');
   let outFd = null;
   let errFd = null;
   try {
@@ -198,16 +216,7 @@ export async function fetchVideoLink(url, { ytDlpPath = null, timeoutMs = 30_000
     const result = await new Promise((resolve) => {
       let child;
       try {
-        child = spawn(bin, [
-          '--no-playlist', '--no-warnings', '--no-progress', '--skip-download',
-          '--ignore-config', '--ignore-no-formats-error', '-I', '1',
-          '--write-subs', '--write-auto-subs', '--sub-format', 'vtt', '--sub-langs', SUB_LANGS_ARG,
-          // 拼圖一格才 240px 寬，360p 就夠；高位元率只是多下載時間。
-          '-f', 'bv*[height<=360]/b[height<=360]/b',
-          '--print', PRINT_TEMPLATE, '--no-simulate',
-          '-o', path.join(dir, 'sub.%(ext)s'),
-          url,
-        ], { windowsHide: true, stdio: ['ignore', outFd, errFd] });
+        child = spawn(bin, videoLinkArgs(url, outTemplate), { windowsHide: true, stdio: ['ignore', outFd, errFd] });
       } catch (error) {
         resolve({ error: `yt-dlp 啟動失敗：${error?.message ?? error}` });
         return;
