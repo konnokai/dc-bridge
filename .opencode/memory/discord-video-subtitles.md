@@ -15,7 +15,7 @@ description: view_message 的 YouTube 連結影片字幕支援：yt-dlp、VTT �
 - yt-dlp 整支失敗（私人影片、會員限定、地區鎖、直播、沒裝）只多一行「影片連結看不了：原因」。
 - 白名單是防 SSRF：yt-dlp 會連原站，不能讓群友丟任何網址就讓伺服器去抓。抓 YouTube 違反其服務條款，要不要開由管理員決定；預設關閉，yt-dlp 要自己定期更新。
 - 部署：2026-11-07 部署，遠端 yt-dlp 2026.10.21 實測抓到 `zh-TW` 6254 字字幕 + 10 章節 + 直連網址；MCP `listTools` 30 個工具，`view_message` 描述含「字幕」。
-- 2026-12-05 回饋 df_mx9x7f2gfd3c40：伺服器上的 yt-dlp 不見了，`fetchVideoLink` 回「找不到 yt-dlp」。2026-12-06 用 `pipx install yt-dlp` 裝回 2026.12.06，並 `ln -sf ~/.local/bin/yt-dlp ~/.nvm/versions/node/v26.12.1/bin/yt-dlp`（pm2 的 PATH 只有 nvm bin，沒有 `~/.local/bin`）。用回饋的影片 `56x-mG7jUqY` 實測 `fetchVideoLink`：ok、6329 字 `zh-Hans` 字幕、7 章節、有直連網址。換機安裝步驟已寫進 `AGENTS.md` 的〈一次性設定〉。
+- 2026-12-05 回饋 df_mx9x7f2gfd3c40：伺服器上的 yt-dlp 不見了，`fetchVideoLink` 回「找不到 yt-dlp」。2026-12-06 用 `pipx install yt-dlp` 裝回 2026.12.06，並把它連到 nvm 的 bin（pm2 的 PATH 沒有 `~/.local/bin`）。換機安裝步驟已寫進 `AGENTS.md` 的〈一次性設定〉。2026-12-09 部署含 `--ignore-errors` 的版本後，用回饋影片實測 `fetchVideoLink` 成功，取得 6329 字 `zh-Hans` 字幕、7 章節與直連網址。
 - 測試：`scripts/test-discord-bridge.mjs`（`parseVideoMeta`、`pickSubtitleFile`、`parseVtt`、`clipTranscript`）。
 - 沒有字幕時的按需語音轉錄需由 `view_message` 明確帶 `transcribe: true`；同步／背景分流見 [[discord-asr]]。
 - 相關：[[discord-message-preview]]、[[discord-web-fetch]]、[[discord-asr]]。

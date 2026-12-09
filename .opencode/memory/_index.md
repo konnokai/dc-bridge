@@ -9,7 +9,7 @@
 ## 開發流程
 
 - [[gh-read-remote-file]] — `gh api … --jq .content` 在 PowerShell 解 base64 的正確寫法
-- [[dc-bridge-tests]] — 測試套件結構、原始碼斷言安全網、輸出重定向與 preset patch 重生
+- [[dc-bridge-tests]] — 測試套件結構、原始碼斷言安全網、交易測試穩定性、輸出重定向與 preset patch 重生
 - [[discord-turn-gate]] — createTurnGate 的 ticket、DSH turn 配對、漏接 turn/start 補救與重連舊事件防護
 - [[discord-deploy]] — `npm ci`、文件排除、部署標記與修復流程、遠端 checkout 衝突、Alloy 啟用、MCP／plugin 匯入圖與 DSH 重啟
 - [[discord-dsh-setup]] — setup-dsh 清理舊 bundle 時的共用 profile 副作用與實體目錄保護

@@ -59,6 +59,11 @@ cmd /c "node scripts/test-discord-bridge.mjs > test-out.txt 2>&1"; "exit=$LASTEX
 - 事件流測試要送 `turn/start` 與 `turn/end`，不能只送未知事件走 default 分支；驗證 `releaseNormal` 收到投遞時的 ticket、回合紀錄有寫入、`lastFrameAt` 更新，並確認斷線清理。2026-11-20 訊息入口搬移後的 suite 為 36/36；當時 review 尚未完成，見 [[discord-bridge-turns]]。
 - 若來源碼斷言檢查的邏輯已搬到 factory 模組，測試要合併讀入口與 `src/core/discord-bridge-*.mjs`。2026-11-20 的 `test-discord-participation.mjs` 原本只讀入口，因而 12 項整合斷言失敗；改成讀合併來源後通過。
 
+### 交易測試（2026-12-09）
+
+- `test-discord-trade.mjs` 的測試時鐘不控制訂單 ID；同一測試時間建立多筆訂單會讓 `created_at` 相同，次排序依賴含亂數的 ID，驗證最近訂單時會偶發失敗。每建立一筆就推進測試時鐘，避免相同時間戳；修正後連跑 30 次為 0 失敗。
+- 當日 `trade-cancel` handler 尚無 handler 級自動測試；service 測試與 in-memory 手動 E2E 有覆蓋取消及釋放保留額。若補 handler 測試，需驗身分到帳戶的接線。
+
 ## 移除舊功能測試時（2026-11-17）
 
 - 依測試實際 import 的程式與覆蓋範圍判斷是否專屬舊功能，不要只看檔名或測試字串。QQ 清理曾誤刪 Discord 仍共用的 `test-audit-protocol.mjs`、`test-audit-security-mcp.mjs`、`test-media-search.mjs`；複查後恢復並納入 `test-audit.mjs`。

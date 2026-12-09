@@ -53,10 +53,10 @@ description: 模擬股票交易 MVP（台股）：資料來源、漲跌停、市
 - 結算買單：`otherReserved = account.reserved_cents - current.reserved_cents`，可用現金 = 現金 − 別筆保留。
 - `/forget` 刪除玩家交易資料；Bot 帳戶不受影響。
 - `placeOrder` 先查 `findOrderByRequest`／`findOrderByMessage`（重送回 duplicate），再檢查市場狀態；避免時間窗換段時把已存在的單說成不能下單。
-- `cancelOrder`（回饋 df_mx4ith05a39016）：只取消自己的 `pending` 單，且只在成交價公開前（`trade_date` 在未來，或當天盤前／盤中 09:00–13:30）；13:30 收盤後回 `ORDER_LOCKED`，避免看完收盤價才取消。取消走 `rejectOrder` 在同一個 transaction 釋放保留現金／股數，狀態記 `rejected`、`reject_reason` 記「玩家取消」。已成交、已拒絕、別人的單都拒絕。
+- `cancelOrder`（回饋 df_mx4ith05a39016）：只取消自己的 `pending` 單，且只在成交價公開前（`trade_date` 在未來，或當天盤前／盤中 09:00–13:30）；13:30 收盤後回 `ORDER_LOCKED`，避免看完收盤價才取消。休市日例外：當天沒有收盤價，休市單仍可取消；未取消的休市單會在結算時失效並釋放保留。取消走 `rejectOrder` 在同一個 transaction 釋放保留現金／股數，狀態記 `rejected`、`reject_reason` 記「玩家取消」。已成交、已拒絕、別人的單都拒絕。
 - `getOrder`：用訂單編號查單筆訂單（不分大小寫），只限自己的單。查詢不受最近 5 筆限制，舊單也查得到；`formatOrderResult` 依狀態顯示排隊中／已成交／未成交原因。
 - `settleDue` 新增時間保底：來源停擺、當日收盤資料拿不到時，`trade_date < market.prevTradingDate`（超過一個交易日）就拒絕並釋放保留。保底只在真的沒有 `quoteRow` 時生效；之後補到資料、單還在 pending 就照常成交，不會誤殺。
-- `portfolio` 除了最近 5 筆訂單，另回 `pendingOrders`（全部 pending）：卡住的單可能比最近 5 筆舊，不能只靠 `recentOrders` 顯示。`formatPortfolioResult` 會說明 pending 在等什麼（預約日、今天收盤、已過結算日等資料或會自動拒絕），未成交的單附 `reject_reason`。
+- `portfolio` 除了最近 5 筆訂單，另回 `pendingOrders`（全部 pending）：卡住的單可能比最近 5 筆舊，不能只靠 `recentOrders` 顯示。`formatPortfolioResult` 會說明 pending 在等什麼（預約日、今天收盤、已過結算日等資料或會自動拒絕），未成交的單附 `reject_reason`；休市單會標記 `holiday`，文案說明當天結算失效並退回保留。
 
 ## 結算
 
@@ -114,6 +114,7 @@ description: 模擬股票交易 MVP（台股）：資料來源、漲跌停、市
 
 ## 已知限制
 
+- 2026-12-09：`/portfolio` slash 回覆只送第一段約 1900 字（`src/core/discord-bridge-inbound.mjs:431`）；待結算單很多時，後面的訂單資訊可能被截掉。
 - Console UI 測試缺 Playwright，只做 HTML 語法與標籤平衡檢查。
 - `nextOrderAt` 找不到下一交易日時顯示「未定」（31 天內都沒有交易日的極端情況）。
 - `node scripts/test-setup-dsh-idempotent.mjs` 需 `DSH_INSTALL_MODULES`，本機無法跑。
