@@ -1,4 +1,4 @@
-// 模擬股票 MCP 工具：quote／symbols／order／portfolio／leaderboard 與 bot 下單。
+// 模擬股票 MCP 工具：quote／symbols／order／cancel／order-status／portfolio／leaderboard 與 bot 下單。
 // 拆自 discord-bridge-agent-tools.mjs；由 createAgentTools 組裝，入口不直接接線。
 // 這一層不碰 config：服務本身由 discord-bridge-trade.mjs 建立，這裡只格式化與轉接。
 import { formatPct, formatTwd, pickPlayerIdentity, playerAccountId } from './discord-trade.mjs';
@@ -79,7 +79,50 @@ function formatOrderLine(order) {
   const side = order.side === 'buy' ? '買' : '賣';
   const state = order.status === 'pending' ? '排隊中' : (order.status === 'filled' ? '已成交' : '未成交');
   const price = order.fill_price_cents ? `＠${formatTwd(order.fill_price_cents)}` : '';
-  return `${side} ${order.symbol} ${order.qty ?? ''} 股 ${state}${price}（${String(order.created_at).slice(0, 16).replace('T', ' ')}）`;
+  const reason = order.status !== 'filled' && order.reject_reason ? `（${order.reject_reason}）` : '';
+  return `${side} ${order.symbol} ${order.qty ?? ''} 股 ${state}${price}${reason}（${String(order.created_at).slice(0, 16).replace('T', ' ')}）`;
+}
+
+/** 待結算訂單現在在等什麼；卡住的單要說得出原因，不能只叫群友等。 */
+function pendingNote(order, market) {
+  const date = String(order.trade_date ?? '');
+  if (!date) return '等收盤後結算';
+  if (order.holiday) return `${date} 休市，訂單當天結算時會失效並退回保留`;
+  if (!market?.date || date > market.date) return `預約單，等 ${date} 收盤後結算`;
+  if (date === market.date) return `等今天（${date}）收盤後結算`;
+  if (market.prevTradingDate && date < market.prevTradingDate) {
+    return `已過 ${date} 收盤，等不到官方收盤資料，下一次結算會自動拒絕並退回保留`;
+  }
+  return `已過 ${date} 收盤，等官方收盤資料；下一個交易日結束仍沒資料會自動拒絕並退回保留`;
+}
+
+function formatPendingLine(order, market) {
+  const side = order.side === 'buy' ? '買' : '賣';
+  const reserved = order.side === 'buy' ? `保留現金 ${formatTwd(order.reserved_cents)}` : `保留 ${order.reserved_qty} 股`;
+  return `${order.id} ${side} ${order.symbol} ${order.qty} 股｜${reserved}｜${pendingNote(order, market)}`;
+}
+
+/** 單筆訂單：狀態、保留額或成交明細、未成交原因；查舊單時不用翻最近的訂單。 */
+export function formatOrderResult(order, market) {
+  const entry = findSymbol(order.symbol);
+  const side = order.side === 'buy' ? '買' : '賣';
+  const lines = [
+    `${order.id}｜${side} ${entry?.name ?? order.symbol}（${order.symbol}）${order.qty} 股｜結算日 ${order.trade_date}`,
+  ];
+  if (order.status === 'pending') {
+    lines.push(`狀態：排隊中｜${pendingNote(order, market)}`);
+    lines.push(order.side === 'buy' ? `保留現金 ${formatTwd(order.reserved_cents)}` : `保留 ${order.reserved_qty} 股`);
+  } else if (order.status === 'filled') {
+    lines.push(`狀態：已成交＠${formatTwd(order.fill_price_cents)}`);
+    lines.push(`成交金額 ${formatTwd(order.gross_cents)}｜手續費 ${formatTwd(order.fee_cents)}${order.tax_cents ? `｜稅 ${formatTwd(order.tax_cents)}` : ''}｜現金淨額 ${formatTwd(order.net_cents)}`);
+  } else {
+    lines.push(`狀態：未成交（${order.reject_reason || '未說明'}）`);
+    lines.push(order.side === 'buy' ? `保留現金 ${formatTwd(order.reserved_cents)} 已釋放` : `保留 ${order.reserved_qty} 股已釋放`);
+  }
+  const created = String(order.created_at ?? '').slice(0, 16).replace('T', ' ');
+  const settled = order.settled_at ? `｜處理 ${String(order.settled_at).slice(0, 16).replace('T', ' ')}` : '';
+  lines.push(`下單 ${created}${settled}`);
+  return lines.join('\n');
 }
 
 export function formatPortfolioResult(portfolio) {
@@ -98,9 +141,16 @@ export function formatPortfolioResult(portfolio) {
   } else {
     lines.push('目前沒有持股。');
   }
-  if (portfolio.orders.length) {
+  const pendingOrders = portfolio.pendingOrders ?? [];
+  if (pendingOrders.length) {
+    lines.push('待結算訂單：');
+    for (const order of pendingOrders) lines.push(`- ${formatPendingLine(order, portfolio.market)}`);
+  }
+  const pendingIds = new Set(pendingOrders.map((order) => order.id));
+  const recent = portfolio.orders.filter((order) => !pendingIds.has(order.id));
+  if (recent.length) {
     lines.push('最近訂單：');
-    for (const order of portfolio.orders) lines.push(`- ${formatOrderLine(order)}`);
+    for (const order of recent) lines.push(`- ${formatOrderLine(order)}`);
   }
   return lines.join('\n');
 }
@@ -210,6 +260,33 @@ export function createAgentTradeTools({
         ];
         if (portfolio.exists) lines.push(`目前可用現金 ${formatTwd(portfolio.availableCashCents)}。`);
         return { text: lines.join('\n') };
+      } catch (error) {
+        throw tradeFailure(error);
+      }
+    },
+    async 'trade-cancel'(body) {
+      const service = requireTrade();
+      const identity = await tradePlayerIdentity(body);
+      try {
+        const order = await service.cancelOrder({
+          accountId: playerAccountId(identity.userId),
+          orderId: body.order_id,
+        });
+        const entry = findSymbol(order.symbol);
+        const released = order.side === 'buy'
+          ? `保留的 ${formatTwd(order.reserved_cents)} 現金已釋放`
+          : `保留的 ${order.reserved_qty} 股已釋放`;
+        return { text: `已取消：${order.side === 'buy' ? '買' : '賣'} ${entry?.name ?? order.symbol}（${order.symbol}）${order.qty} 股，訂單 ${order.id}；${released}。取消不是成交，不會有費用。` };
+      } catch (error) {
+        throw tradeFailure(error);
+      }
+    },
+    async 'trade-order-status'(body) {
+      const service = requireTrade();
+      const identity = await tradePlayerIdentity(body);
+      try {
+        const order = await service.getOrder({ accountId: playerAccountId(identity.userId), orderId: body.order_id });
+        return { text: formatOrderResult(order, await service.state()) };
       } catch (error) {
         throw tradeFailure(error);
       }

@@ -59,19 +59,19 @@ client 建立、基礎 store／狀態、每層 factory 的 deps 接線、Gateway
 
 | 檔案 | 行數 | 內容 |
 | --- | --- | --- |
-| `discord-bridge-runtime-state.mjs` | 93 | per-key 執行期狀態 |
-| `discord-bridge-stores.mjs` | 50 | 五個 store 的去抖存檔 |
-| `discord-bridge-turns.mjs` | 1380 | 回合層：提問審批、事件流、訊息入口、TTFT |
-| `discord-bridge-usage.mjs` | 113 | Token 帳本、回合紀錄、三個 provider 額度 |
-| `discord-bridge-dsh-sessions.mjs` | 348 | preset 檢查、ensureSession、退役、交接摘要 |
-| `discord-bridge-output.mjs` | 86 | 會話改名、頻道解析、分條發送 |
-| `discord-bridge-agent-tools.mjs` | 1644 | 智能體工具的中控：送出、記憶、筆記、知識、梗圖、回饋等 handler、`apiHandlers` 包裝與生圖工作；讀取與交易由下面兩個模組組裝 |
-| `discord-bridge-agent-read.mjs` | 704 | 讀取工具：`read_history`／`search_history`／`recall_history`／`view_message`／`user_info`／`server_info`／`daily_stats` 與排版 |
-| `discord-bridge-agent-trade.mjs` | 278 | 模擬股票工具：quote／symbols／order／portfolio／leaderboard 與 bot 下單 |
-| `discord-bridge-background.mjs` | 881 | 黑話學習、小刻食堂、回訪、每日摘要、側寫、後台提問 |
-| `discord-bridge-trade.mjs` | 459 | 模擬股票：服務、結算、Bot 交易員、applyTradeConfig |
-| `discord-bridge-inbound.mjs` | 607 | 訊息、reaction、typing、slash 命令的准入分派 |
-| `discord-bridge-console.mjs` | 1006 | 控制台 HTTP API、供應商（hedge）設定、updateConfig；**factory 是 async**（段內有 await startConsole） |
+| `discord-bridge-runtime-state.mjs` | 99 | per-key 執行期狀態 |
+| `discord-bridge-stores.mjs` | 55 | 五個 store 的去抖存檔 |
+| `discord-bridge-turns.mjs` | 1505 | 回合層：提問審批、事件流、訊息入口、TTFT |
+| `discord-bridge-usage.mjs` | 123 | Token 帳本、回合紀錄、三個 provider 額度 |
+| `discord-bridge-dsh-sessions.mjs` | 361 | preset 檢查、ensureSession、退役、交接摘要 |
+| `discord-bridge-output.mjs` | 91 | 會話改名、頻道解析、分條發送 |
+| `discord-bridge-agent-tools.mjs` | 1652 | 智能體工具的中控：送出、記憶、筆記、知識、梗圖、回饋等 handler、`apiHandlers` 包裝與生圖工作；讀取與交易由下面兩個模組組裝 |
+| `discord-bridge-agent-read.mjs` | 795 | 讀取工具：`read_history`／`search_history`／`recall_history`／`view_message`／`user_info`／`server_info`／`daily_stats` 與排版 |
+| `discord-bridge-agent-trade.mjs` | 354 | 模擬股票工具：quote／symbols／order／cancel／order-status／portfolio／leaderboard 與 bot 下單 |
+| `discord-bridge-background.mjs` | 919 | 黑話學習、小刻食堂、回訪、每日摘要、側寫、後台提問 |
+| `discord-bridge-trade.mjs` | 470 | 模擬股票：服務、結算、Bot 交易員、applyTradeConfig |
+| `discord-bridge-inbound.mjs` | 632 | 訊息、reaction、typing、slash 命令的准入分派 |
+| `discord-bridge-console.mjs` | 1104 | 控制台 HTTP API、供應商（hedge）設定、updateConfig；**factory 是 async**（段內有 await startConsole） |
 
 > 2026-11-21 再把 `agent-tools` 的讀取層與交易層拆成 `discord-bridge-agent-read.mjs`、
 > `discord-bridge-agent-trade.mjs`；`createAgentTools` 在內部組裝，入口接線不變。

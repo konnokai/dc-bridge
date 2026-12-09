@@ -16,7 +16,7 @@
 | `dsh-client.js` | DSH Web API 客戶端（Cookie 鑄造、RPC、事件流） |
 | `mcp-discord.js` | Discord 工具（發訊、看訊息、表情、投票） |
 | `mcp-slang.js` | 黑話工具 |
-| `mcp-trade.js` | 模擬股票工具（商品清單、查價、下單、持股、排行榜） |
+| `mcp-trade.js` | 模擬股票工具（商品清單、查價、下單、取消、查單、持股、排行榜） |
 | `mcp-arknights.js` | 明日方舟練度統計工具（專精／模組建議、PRTS 別名） |
 | `mcp-web-search-safe.js` | 只讀搜尋與抓取工具 |
 | `self-test.js` | DSH 連線自測 |
@@ -86,7 +86,7 @@
 | `discord-bridge-output.mjs` | Discord 送出：會話改名、頻道解析（`resolveChannel`）與分條發送（`sendLong`） |
 | `discord-bridge-agent-tools.mjs` | 智能體工具的中控：送出、記憶、筆記、知識、梗圖、回饋等 handler、`apiHandlers` 包裝與生圖工作；讀取與交易由下面兩個模組提供 |
 | `discord-bridge-agent-read.mjs` | 讀取工具：`read_history`／`search_history`／`recall_history`／`view_message`／`user_info`／`server_info`／`daily_stats` 與它們的排版 |
-| `discord-bridge-agent-trade.mjs` | 模擬股票工具：`trade-quote`／`trade-symbols`／`trade-order`／`trade-portfolio`／`trade-leaderboard` 與 bot 下單 |
+| `discord-bridge-agent-trade.mjs` | 模擬股票工具：`trade-quote`／`trade-symbols`／`trade-order`／`trade-cancel`／`trade-order-status`／`trade-portfolio`／`trade-leaderboard` 與 bot 下單 |
 | `discord-bridge-background.mjs` | 背景工作：黑話學習、小刻食堂輪詢、回訪排程、每日摘要與群友側寫、後台提問與背景會話 |
 | `discord-bridge-trade.mjs` | 模擬股票：服務建立、結算、Bot 交易員與復盤排程；控制台改設定走 `applyTradeConfig` |
 | `discord-bridge-inbound.mjs` | Discord 入口事件：訊息、reaction、typing 與 slash 命令的准入分派 |

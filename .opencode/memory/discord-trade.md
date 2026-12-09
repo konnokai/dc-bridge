@@ -12,7 +12,7 @@ description: 模擬股票交易 MVP（台股）：資料來源、漲跌停、市
 - 橋接接入：`src/discord-bridge.js` 的 trade MCP 端點、玩家／Bot 身分、收盤結算排程、Bot 排程、`/portfolio`、`/forget`、控制台 API、交易設定即時重建。
 - 權限：`dc-tool-restrict` 的 `trade: player|bot|none`、`dc-session-token` 的 `trade`、`setup-dsh` 的 `mcp-trade`。
 - 控制台：「股盤」唯讀分頁與「設定」分頁的交易表單；`/api/trade/*`。帳號顯示用橋接端 `tradeNameCache`（TTL 10 分鐘）補 Discord 顯示名稱，查不到退回 `玩家 …末六碼`；完整 uid 在儲存格 `title` 與訂單放大彈窗看得到（詳見 [[discord-console-detail-modal]]）。- Node ≥26（`node:sqlite`）；伺服器 26.12.1、本機 26.13。
-- `mcp-trade` 暴露 7 個工具：`list_symbols`、`get_quote`、`place_order`、`get_portfolio`、`get_leaderboard`、`get_bot_portfolio`、`bot_place_order`。
+- `mcp-trade` 暴露 9 個工具：`list_symbols`、`get_quote`、`place_order`、`cancel_order`、`get_order`、`get_portfolio`、`get_leaderboard`、`get_bot_portfolio`、`bot_place_order`。
 - `dc-tool-restrict` 的 `trade: player|bot|none`；Bot 額外有 web search/fetch 上限（橋接寫 `state/discord-trade-limits.json`，preset 讀取並取 min）。
 - Bot 一次性會話只活在記憶體，不寫入 sessions 檔；`resolve(token, { allowBot: true })` 只給 Bot 交易端點使用。
 
@@ -53,6 +53,10 @@ description: 模擬股票交易 MVP（台股）：資料來源、漲跌停、市
 - 結算買單：`otherReserved = account.reserved_cents - current.reserved_cents`，可用現金 = 現金 − 別筆保留。
 - `/forget` 刪除玩家交易資料；Bot 帳戶不受影響。
 - `placeOrder` 先查 `findOrderByRequest`／`findOrderByMessage`（重送回 duplicate），再檢查市場狀態；避免時間窗換段時把已存在的單說成不能下單。
+- `cancelOrder`（回饋 df_mx4ith05a39016）：只取消自己的 `pending` 單，且只在成交價公開前（`trade_date` 在未來，或當天盤前／盤中 09:00–13:30）；13:30 收盤後回 `ORDER_LOCKED`，避免看完收盤價才取消。取消走 `rejectOrder` 在同一個 transaction 釋放保留現金／股數，狀態記 `rejected`、`reject_reason` 記「玩家取消」。已成交、已拒絕、別人的單都拒絕。
+- `getOrder`：用訂單編號查單筆訂單（不分大小寫），只限自己的單。查詢不受最近 5 筆限制，舊單也查得到；`formatOrderResult` 依狀態顯示排隊中／已成交／未成交原因。
+- `settleDue` 新增時間保底：來源停擺、當日收盤資料拿不到時，`trade_date < market.prevTradingDate`（超過一個交易日）就拒絕並釋放保留。保底只在真的沒有 `quoteRow` 時生效；之後補到資料、單還在 pending 就照常成交，不會誤殺。
+- `portfolio` 除了最近 5 筆訂單，另回 `pendingOrders`（全部 pending）：卡住的單可能比最近 5 筆舊，不能只靠 `recentOrders` 顯示。`formatPortfolioResult` 會說明 pending 在等什麼（預約日、今天收盤、已過結算日等資料或會自動拒絕），未成交的單附 `reject_reason`。
 
 ## 結算
 
@@ -113,6 +117,6 @@ description: 模擬股票交易 MVP（台股）：資料來源、漲跌停、市
 - Console UI 測試缺 Playwright，只做 HTML 語法與標籤平衡檢查。
 - `nextOrderAt` 找不到下一交易日時顯示「未定」（31 天內都沒有交易日的極端情況）。
 - `node scripts/test-setup-dsh-idempotent.mjs` 需 `DSH_INSTALL_MODULES`，本機無法跑。
-- 測試套件：`npm run test:discord` 為 29 支腳本（含 `test-discord-trade`、`test-discord-trade-db`、`test-discord-bot-trader`、`test-discord-institutional`）；`test-mcp-servers-stdio` 驗證 mcp-trade 7 工具。
+- 測試套件：`npm run test:discord` 為 45 支腳本（含 `test-discord-trade`、`test-discord-trade-db`、`test-discord-bot-trader`、`test-discord-institutional`）；`test-mcp-servers-stdio` 驗證 mcp-trade 9 工具。
 
 相關：[[discord-usage-pricing]]、[[discord-console-table-layout]]。

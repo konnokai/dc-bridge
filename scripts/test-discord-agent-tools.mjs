@@ -10,7 +10,7 @@ import * as espree from 'espree';
 import { createAgentTools, mergeHandlers } from '../src/core/discord-bridge-agent-tools.mjs';
 import { normalizeDiscordConfig, parseMessageLink } from '../src/core/discord-core.mjs';
 import { stripPublicLinks } from '../src/core/discord-trade.mjs';
-import { formatPortfolioResult, formatQuoteResult, formatSymbolList } from '../src/core/discord-bridge-agent-trade.mjs';
+import { formatOrderResult, formatPortfolioResult, formatQuoteResult, formatSymbolList } from '../src/core/discord-bridge-agent-trade.mjs';
 import { factoryCalls, missingDeps } from './lib/factory-wiring.mjs';
 
 let failures = 0;
@@ -125,7 +125,7 @@ const token = tools.agentSender.tokenIfLive('sess-100');
 
 console.log('## 1. handler 名稱快照');
 {
-  const expected = ['cancelImage', 'custom-status', 'delete', 'dev-feedback', 'dev-feedback-edit', 'dev-feedback-list', 'edit', 'emojis', 'followup', 'forget-fact', 'gif', 'history', 'ignore', 'imageJob', 'imageRef', 'jobStatus', 'knowledge', 'meme-forget', 'meme-save', 'meme-search', 'note', 'note-forget', 'notes-search', 'poll', 'prtsArtwork', 'prtsImage', 'quiet', 'react', 'recall', 'remember', 'runScript', 'search', 'send', 'sendVoice', 'sendVoiceFile', 'server', 'sessionToken', 'slang-lookup', 'slang-record', 'stats', 'stickers', 'tag-record', 'trade-bot-order', 'trade-bot-portfolio', 'trade-leaderboard', 'trade-order', 'trade-portfolio', 'trade-quote', 'trade-symbols', 'unreact', 'user', 'view'];
+  const expected = ['cancelImage', 'custom-status', 'delete', 'dev-feedback', 'dev-feedback-edit', 'dev-feedback-list', 'edit', 'emojis', 'followup', 'forget-fact', 'gif', 'history', 'ignore', 'imageJob', 'imageRef', 'jobStatus', 'knowledge', 'meme-forget', 'meme-save', 'meme-search', 'note', 'note-forget', 'notes-search', 'poll', 'prtsArtwork', 'prtsImage', 'quiet', 'react', 'recall', 'remember', 'runScript', 'search', 'send', 'sendVoice', 'sendVoiceFile', 'server', 'sessionToken', 'slang-lookup', 'slang-record', 'stats', 'stickers', 'tag-record', 'trade-bot-order', 'trade-bot-portfolio', 'trade-cancel', 'trade-leaderboard', 'trade-order', 'trade-order-status', 'trade-portfolio', 'trade-quote', 'trade-symbols', 'unreact', 'user', 'view'];
   const actual = Object.keys(tools.apiHandlers).sort();
   ok(actual.length === expected.length && actual.every((name, index) => name === expected[index]),
     `apiHandlers 是預期的 ${expected.length} 個名稱（名稱集合沒少）`);
@@ -190,6 +190,65 @@ console.log('## 4. 交易格式化');
     orders: [],
   });
   ok(portfolio.includes('持股：') && portfolio.includes('2330 台積電 10 股'), 'portfolio：持股明細');
+  const stuck = formatPortfolioResult({
+    exists: true,
+    cashCents: 100_000_000,
+    reservedCents: 1_101_568,
+    availableCashCents: 98_898_432,
+    navCents: 100_000_000,
+    returnPct: 0,
+    realizedCents: 0,
+    unrealizedCents: 0,
+    positions: [],
+    orders: [],
+    pendingOrders: [
+      { id: 'ORD-STUCK', symbol: '2330', side: 'buy', qty: 10, status: 'pending', trade_date: '2026-11-24', reserved_cents: 1_101_568, created_at: '2026-11-23T11:18:02.056Z' },
+      { id: 'ORD-NEXT', symbol: '0050', side: 'sell', qty: 3, status: 'pending', trade_date: '2026-12-02', reserved_qty: 3, created_at: '2026-12-01T07:00:00.000Z' },
+    ],
+    market: { date: '2026-12-01', prevTradingDate: '2026-11-27', label: '已收盤（13:30）' },
+  });
+  ok(stuck.includes('待結算訂單：') && stuck.includes('ORD-STUCK') && stuck.includes('保留現金 NT$11,015.68'), 'portfolio：列出全部待結算訂單與保留額');
+  ok(stuck.includes('已過 2026-11-24 收盤') && stuck.includes('下一次結算會自動拒絕並退回保留'), 'portfolio：卡住的單說明原因，並說明會自動拒絕');
+  ok(stuck.includes('預約單，等 2026-12-02 收盤後結算') && stuck.includes('ORD-NEXT'), 'portfolio：未到結算日的單說明預約日');
+  const rejected = formatPortfolioResult({
+    exists: true,
+    cashCents: 100_000,
+    reservedCents: 0,
+    availableCashCents: 100_000,
+    navCents: 100_000,
+    returnPct: 0,
+    realizedCents: 0,
+    unrealizedCents: 0,
+    positions: [],
+    orders: [{ id: 'ORD-REJ', symbol: '2330', side: 'buy', qty: 50, status: 'rejected', reject_reason: '收盤漲停，買單不成交', created_at: '2026-11-23T11:18:02.056Z' }],
+    pendingOrders: [],
+    market: { date: '2026-12-01' },
+  });
+  ok(rejected.includes('未成交（收盤漲停，買單不成交）'), 'portfolio：未成交訂單附拒絕原因');
+  const rejectedOrder = formatOrderResult({
+    id: 'ORD-REJ', symbol: '2330', side: 'buy', qty: 50, status: 'rejected',
+    trade_date: '2026-11-24', reserved_cents: 11_015_675,
+    reject_reason: '收盤漲停，買單不成交',
+    created_at: '2026-11-23T11:18:02.056Z', settled_at: '2026-11-25T11:01:34.632Z',
+  }, { date: '2026-12-01' });
+  ok(rejectedOrder.includes('未成交（收盤漲停，買單不成交）') && rejectedOrder.includes('已釋放'), 'order：未成交附原因與釋放說明');
+  const pendingOrder = formatOrderResult({
+    id: 'ORD-PEND', symbol: '2330', side: 'buy', qty: 10, status: 'pending',
+    trade_date: '2026-11-24', reserved_cents: 1_101_568, created_at: '2026-11-23T11:18:02.056Z',
+  }, { date: '2026-12-01', prevTradingDate: '2026-11-28' });
+  ok(pendingOrder.includes('排隊中') && pendingOrder.includes('保留現金 NT$11,015.68') && pendingOrder.includes('下一次結算會自動拒絕'), 'order：pending 附保留額與等待說明');
+  const filledOrder = formatOrderResult({
+    id: 'ORD-FILL', symbol: '2330', side: 'buy', qty: 10, status: 'filled',
+    trade_date: '2026-12-09', fill_price_cents: 200_000, gross_cents: 2_000_000,
+    fee_cents: 2_850, tax_cents: 0, net_cents: -2_002_850,
+    created_at: '2026-12-09T02:00:00.000Z', settled_at: '2026-12-09T11:01:00.000Z',
+  }, { date: '2026-12-09' });
+  ok(filledOrder.includes('已成交＠NT$2,000.00') && filledOrder.includes('手續費 NT$28.50') && filledOrder.includes('現金淨額 -NT$20,028.50'), 'order：成交附價格、費用與淨額');
+  const holidayPending = formatOrderResult({
+    id: 'ORD-HOL', symbol: '2330', side: 'buy', qty: 1, status: 'pending',
+    trade_date: '2026-11-06', holiday: true, reserved_cents: 110_157, created_at: '2026-11-05T07:00:00.000Z',
+  }, { date: '2026-11-06', prevTradingDate: '2026-11-05' });
+  ok(holidayPending.includes('2026-11-06 休市，訂單當天結算時會失效並退回保留'), 'order：休市日 pending 不會叫人等收盤');
 }
 
 console.log('## 5. 結構檢查 G 項（模組內 factory）');

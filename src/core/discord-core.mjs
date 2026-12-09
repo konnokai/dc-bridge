@@ -880,6 +880,8 @@ const PROGRESS_LABELS = {
   'mcp__trade__list_symbols': ['📋 查可交易商品', (args) => args.query],
   'mcp__trade__get_quote': ['📈 查股價', (args) => args.query],
   'mcp__trade__place_order': ['📝 模擬下單', (args) => `${args.side === 'sell' ? '賣' : '買'} ${args.symbol} ${args.quantity} 股`],
+  'mcp__trade__cancel_order': ['🚫 取消模擬訂單'],
+  'mcp__trade__get_order': ['🧾 查模擬訂單'],
   'mcp__trade__get_portfolio': ['💼 查模擬持股'],
   'mcp__trade__get_leaderboard': ['🏆 查模擬排行'],
   'mcp__trade__get_bot_portfolio': ['🤖 查 Bot 持股'],

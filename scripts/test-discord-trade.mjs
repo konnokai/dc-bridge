@@ -355,6 +355,117 @@ console.log('## 4b. 預約單');
   ok(typhoon.db.getAccount(playerAccountId('42')).reserved_cents === 0, '休市失效後釋放保留');
 }
 
+console.log('## 4c. 取消訂單');
+{
+  const cancelBuy = harness();
+  const accountId = playerAccountId('42');
+  const placed = await cancelBuy.service.placeOrder(BUY);
+  const cancelled = await cancelBuy.service.cancelOrder({ accountId, orderId: placed.order.id.toLowerCase() });
+  ok(cancelled.status === 'rejected' && /玩家取消/.test(cancelled.reject_reason), '取消後狀態是未成交並記原因（編號不分大小寫）');
+  ok(cancelBuy.db.getAccount(accountId).reserved_cents === 0, '取消買單釋放保留現金');
+  ok(cancelBuy.db.getPosition(accountId, '2330') === null, '取消買單不建立持股');
+  await assert.rejects(
+    cancelBuy.service.cancelOrder({ accountId, orderId: placed.order.id }),
+    (error) => error.code === 'ORDER_NOT_PENDING',
+  );
+  ok(true, '同一筆不能取消兩次');
+  cancelBuy.setClock('2026-11-05T06:05:00.000Z');
+  const afterCancel = await cancelBuy.service.settleDue();
+  ok(afterCancel.length === 0, '取消的單不會再被結算');
+
+  const cancelSell = harness();
+  await cancelSell.service.placeOrder(BUY);
+  cancelSell.setClock('2026-11-05T06:05:00.000Z');
+  await cancelSell.service.settleDue();
+  cancelSell.setClock('2026-11-05T02:30:00.000Z');
+  const sell = await cancelSell.service.placeOrder({ ...BUY, side: 'sell', quantity: 5, requestId: 'msg:s1', messageId: 's1' });
+  ok(cancelSell.db.getPosition(accountId, '2330').reserved_qty === 5, '賣單先保留股票');
+  await cancelSell.service.cancelOrder({ accountId, orderId: sell.order.id });
+  ok(cancelSell.db.getPosition(accountId, '2330').reserved_qty === 0, '取消賣單釋放保留股票');
+  ok(cancelSell.db.getPosition(accountId, '2330').qty === 10, '取消賣單不影響持股');
+
+  const filled = cancelSell.db.findOrderByRequest('msg:m1');
+  await assert.rejects(
+    cancelSell.service.cancelOrder({ accountId, orderId: filled.id }),
+    (error) => error.code === 'ORDER_NOT_PENDING',
+  );
+  ok(true, '已成交的單不能取消');
+
+  const late = harness();
+  const lateOrder = await late.service.placeOrder(BUY);
+  late.setClock('2026-11-05T06:00:00.000Z'); // 台北 14:00，當天已收盤
+  await assert.rejects(
+    late.service.cancelOrder({ accountId, orderId: lateOrder.order.id }),
+    (error) => error.code === 'ORDER_LOCKED',
+  );
+  ok(true, '當天收盤後不能取消（不能看完收盤價才決定）');
+
+  const pre = harness();
+  pre.setClock('2026-11-05T07:00:00.000Z'); // 15:00，預約 11/06
+  const preOrder = await pre.service.placeOrder(BUY);
+  const preCancelled = await pre.service.cancelOrder({ accountId, orderId: preOrder.order.id });
+  ok(preCancelled.status === 'rejected', '還沒到交易日的預約單可以取消');
+
+  const lockedPre = harness();
+  lockedPre.setClock('2026-11-05T07:00:00.000Z');
+  const nextOrder = await lockedPre.service.placeOrder(BUY);
+  lockedPre.setClock('2026-11-06T06:00:00.000Z'); // 預約日 11/06 的 14:00
+  await assert.rejects(
+    lockedPre.service.cancelOrder({ accountId, orderId: nextOrder.order.id }),
+    (error) => error.code === 'ORDER_LOCKED',
+  );
+  ok(true, '預約日收盤後也不能取消');
+
+  const holidaySet = new Set();
+  const holidayCancel = harness({ holidays: holidaySet });
+  holidayCancel.setClock('2026-11-05T07:00:00.000Z'); // 15:00，預約 11/06
+  const holidayOrder = await holidayCancel.service.placeOrder(BUY);
+  holidaySet.add('2026-11-06'); // 隔天才宣布颱風假
+  holidayCancel.setClock('2026-11-06T06:00:00.000Z'); // 11/06 14:00
+  const holidayCancelled = await holidayCancel.service.cancelOrder({ accountId, orderId: holidayOrder.order.id });
+  ok(holidayCancelled.status === 'rejected', '宣布休市後，當天仍可取消（沒有收盤價可看）');
+
+  await assert.rejects(
+    cancelSell.service.cancelOrder({ accountId: playerAccountId('43'), orderId: cancelSell.db.findOrderByRequest('msg:s1').id }),
+    (error) => error.code === 'BAD_ORDER',
+  );
+  ok(true, '不能取消別人的訂單');
+
+  await assert.rejects(
+    cancelSell.service.cancelOrder({ accountId, orderId: 'ORD-NOPE' }),
+    (error) => error.code === 'BAD_ORDER',
+  );
+  ok(true, '查不到的訂單編號會被拒絕');
+}
+
+console.log('## 4d. 查單筆訂單');
+{
+  const query = harness();
+  const accountId = playerAccountId('42');
+  const placed = await query.service.placeOrder(BUY);
+  const found = await query.service.getOrder({ accountId, orderId: placed.order.id.toLowerCase() });
+  ok(found.id === placed.order.id && found.status === 'pending', '查自己的單（編號不分大小寫）');
+  await assert.rejects(
+    async () => query.service.getOrder({ accountId: playerAccountId('43'), orderId: placed.order.id }),
+    (error) => error.code === 'BAD_ORDER',
+  );
+  ok(true, '查不到別人的單');
+  await assert.rejects(
+    async () => query.service.getOrder({ accountId, orderId: 'ORD-NOPE' }),
+    (error) => error.code === 'BAD_ORDER',
+  );
+  ok(true, '查不到的編號會被拒絕');
+
+  for (let i = 0; i < 6; i += 1) {
+    query.setClock(`2026-11-05T02:${String(10 + i).padStart(2, '0')}:00.000Z`);
+    await query.service.placeOrder({ ...BUY, symbol: '0050', quantity: 1, requestId: `msg:q${i}`, messageId: `q${i}` });
+  }
+  const portfolio = await query.service.portfolio(accountId);
+  ok(!portfolio.orders.some((order) => order.id === placed.order.id), '查詢前確認舊單不在最近 5 筆');
+  const old = await query.service.getOrder({ accountId, orderId: placed.order.id });
+  ok(old.id === placed.order.id, '最近 5 筆以外的舊單也查得到');
+}
+
 console.log('## 5. 收盤結算（買）');
 {
   h.setClock('2026-11-05T06:05:00.000Z'); // 台北 14:05
@@ -387,6 +498,28 @@ console.log('## 6. 資產與損益');
   ok(portfolio.unrealizedCents === -1_425, '未實現損益扣掉買進成本');
   ok(portfolio.realizedCents === 0, '還沒賣出，已實現為 0');
   ok(portfolio.returnPct < 0, '報酬率為負（手續費）');
+}
+
+console.log('## 6b. 待結算訂單一定看得到');
+{
+  const stuck = harness();
+  const accountId = playerAccountId('42');
+  const stuckOrder = (await stuck.service.placeOrder(BUY)).order;
+  // 同一天其他標的都成交，只有 2330 一直等不到當日收盤資料。
+  for (let i = 0; i < 6; i += 1) {
+    stuck.setClock(`2026-11-05T02:${String(10 + i).padStart(2, '0')}:00.000Z`);
+    await stuck.service.placeOrder({ ...BUY, symbol: '0050', quantity: 1, requestId: `msg:p${i}`, messageId: `p${i}` });
+  }
+  const realGetForDate = stuck.quotes.getForDate;
+  stuck.quotes.getForDate = async (entry, date) => (entry.symbol === '2330' ? null : realGetForDate(entry, date));
+  stuck.quotes.dataDate = async () => '2026-11-04';
+  stuck.setClock('2026-11-05T06:05:00.000Z');
+  const events = await stuck.service.settleDue();
+  ok(events.filter((event) => event.type === 'filled').length === 6, '其他標的照常成交');
+  ok(stuck.db.findOrderByRequest('msg:m1').status === 'pending', '2330 的單還在 pending');
+  const portfolio = await stuck.service.portfolio(accountId);
+  ok(portfolio.orders.length === 5 && !portfolio.orders.some((order) => order.id === stuckOrder.id), '最近訂單只留 5 筆，卡住的單不在裡面');
+  ok(portfolio.pendingOrders.some((order) => order.id === stuckOrder.id), '待結算訂單另外列出，不受最近 5 筆限制');
 }
 
 console.log('## 7. 賣出與已實現損益');
@@ -528,6 +661,31 @@ console.log('## 9d. 停牌／當天沒資料');
   ok(h9.db.getAccount(playerAccountId('42')).reserved_cents === 0, '拒絕後釋放保留');
 }
 
+console.log('## 9e. 來源停擺時按時間逾期');
+{
+  const stalled = harness();
+  await stalled.service.placeOrder(BUY); // trade_date 11/05
+  stalled.quotes.getForDate = async () => null;
+  stalled.quotes.dataDate = async () => '2026-11-04'; // 來源停擺，資料日期不前進
+  stalled.setClock('2026-11-06T11:05:00.000Z'); // 11/06 19:05，才過一個交易日
+  const first = await stalled.service.settleDue();
+  ok(first.length === 0 && stalled.db.findOrderByRequest('msg:m1').status === 'pending', '來源停擺但還沒超過一個交易日就繼續等');
+  stalled.setClock('2026-11-09T11:05:00.000Z'); // 週一 19:05，11/06 已過完
+  const second = await stalled.service.settleDue();
+  ok(second[0]?.type === 'rejected' && /逾期/.test(second[0].order.reject_reason), '來源停擺超過一個交易日就拒絕');
+  ok(stalled.db.getAccount(playerAccountId('42')).reserved_cents === 0, '逾期拒絕後釋放保留，現金不會永久卡住');
+}
+
+console.log('## 9f. 補結算不誤殺');
+{
+  const late = harness();
+  await late.service.placeOrder(BUY); // trade_date 11/05
+  late.setClock('2026-11-09T11:05:00.000Z'); // 週一 19:05，前兩晚停機沒結算
+  const events = await late.service.settleDue();
+  ok(events[0]?.type === 'filled', 'D+2 才補結算、來源有 D 的資料時照樣成交');
+  ok(late.db.getAccount(playerAccountId('42')).reserved_cents === 0, '補結算成交後釋放保留');
+}
+
 console.log('## 10. 漲停與逾期');
 {
   const h2 = harness();
@@ -652,9 +810,13 @@ console.log('## 15. 工具權限');
   ok(player.denied.includes('mcp__trade__bot_place_order'), '玩家看不到 Bot 下單');
   ok(player.guard({ name: 'mcp__trade__bot_place_order' }) !== undefined, '玩家 guard 擋 Bot 下單');
   ok(player.guard({ name: 'mcp__trade__get_quote' }) === undefined, '玩家 guard 放行查價');
+  ok(!player.denied.includes('mcp__trade__cancel_order'), '玩家放行取消訂單');
+  ok(!player.denied.includes('mcp__trade__get_order'), '玩家放行查單筆訂單');
 
   const bot = restrictHarness({ trade: 'bot', allowDiscordSend: false });
   ok(!bot.denied.includes('mcp__trade__bot_place_order'), 'Bot 放行自己的下單');
+  ok(bot.denied.includes('mcp__trade__cancel_order'), 'Bot 不能取消訂單');
+  ok(bot.denied.includes('mcp__trade__get_order'), 'Bot 不能查玩家訂單');
   ok(bot.denied.includes('mcp__trade__place_order'), 'Bot 看不到玩家下單');
   ok(bot.guard({ name: 'mcp__trade__place_order' }) !== undefined, 'Bot guard 擋玩家下單');
   ok(bot.guard({ name: 'mcp__trade__bot_place_order' }) === undefined, 'Bot guard 放行自己的下單');

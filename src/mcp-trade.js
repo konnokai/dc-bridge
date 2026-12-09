@@ -97,8 +97,30 @@ tool(
 );
 
 tool(
+  'cancel_order',
+  '取消自己還沒結算的模擬訂單（pending），取消後立刻釋放買單保留的現金或賣單保留的股數。只限自己的單，而且要在該交易日收盤前取消；收盤後鎖定，避免看完收盤價才決定。已成交、已拒絕或別人的訂單會失敗。取消不是成交，不會產生費用。order_id 填 get_portfolio 回傳的訂單編號（ORD-…）。',
+  {
+    token: sessionToken,
+    order_id: z.string().max(40).describe('訂單編號，例如 ORD-MWT69FT4-AA19A7'),
+    message: z.string().max(20).optional().describe('可省略；同一輪有多個觸發者時填其中一人的訊息 #編號'),
+  },
+  '/trade-cancel',
+);
+
+tool(
+  'get_order',
+  '用訂單編號查自己的單筆模擬訂單狀態（pending／filled／rejected），包含不在最近 5 筆裡的舊單。pending 會說明在等什麼、會不會逾期拒絕；未成交會附原因。有人問「我那筆 ORD-… 怎麼了」時先用這個，不要只看 get_portfolio 的最近 5 筆。message 可省略；同一輪有多個觸發者時要填其中一人的訊息 #編號。',
+  {
+    token: sessionToken,
+    order_id: z.string().max(40).describe('訂單編號，例如 ORD-MWT69FT4-AA19A7'),
+    message: z.string().max(20).optional().describe('可省略；同一輪有多個觸發者時填其中一人的訊息 #編號'),
+  },
+  '/trade-order-status',
+);
+
+tool(
   'get_portfolio',
-  '查目前這一輪觸發者的模擬帳戶：現金、保留現金、持股、損益、淨值、報酬率與最近訂單。message 可省略；同一輪有多個觸發者時要填其中一人的訊息 #編號。',
+  '查目前這一輪觸發者的模擬帳戶：現金、保留現金、持股、損益、淨值、報酬率、全部待結算訂單與最近訂單。待結算訂單會說明在等什麼（預約日、今天收盤、已過結算日等收盤資料）；未成交的單會附原因（例如收盤漲停、休市）。有人問「為什麼沒成交」時照這裡的說明回答，不要只叫他等。message 可省略；同一輪有多個觸發者時要填其中一人的訊息 #編號。',
   {
     token: sessionToken,
     message: z.string().max(20).optional().describe('可省略；多人同時觸發時填其中一人的訊息 #編號'),

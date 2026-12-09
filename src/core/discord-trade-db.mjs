@@ -195,7 +195,9 @@ export function openTradeDb(file) {
   const findOrderByRequest = (requestId) => plain(stmt('SELECT * FROM orders WHERE request_id = ?').get(requestId));
   const findOrderByMessage = (accountId, messageId) => plain(stmt('SELECT * FROM orders WHERE account_id = ? AND source_message_id = ?').get(accountId, messageId));
 
-  const listPendingOrders = () => stmt("SELECT * FROM orders WHERE status = 'pending' ORDER BY created_at, id").all().map(plain);
+  const listPendingOrders = (accountId = '') => (accountId
+    ? stmt("SELECT * FROM orders WHERE account_id = ? AND status = 'pending' ORDER BY created_at, id").all(accountId).map(plain)
+    : stmt("SELECT * FROM orders WHERE status = 'pending' ORDER BY created_at, id").all().map(plain));
 
   function hasOppositePending(accountId, symbol, tradeDate, side) {
     const opposite = side === 'buy' ? 'sell' : 'buy';

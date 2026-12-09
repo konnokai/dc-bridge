@@ -40,7 +40,7 @@
 | 成交 | A 模式收盤結算 | 同左 |
 | 快照 | 不寫 snapshots | 每日 snapshots |
 | 滑價 | 固定 0 | 可設定滑價 |
-| 其他 | 費用、稅、持股、損益、排行榜、Bot、股盤分頁 | 限價、取消、走勢圖、公司行動、重置、賽季 |
+| 其他 | 費用、稅、持股、損益、排行榜、Bot、股盤分頁、取消 pending 單 | 限價、走勢圖、公司行動、重置、賽季 |
 
 **第一版先把台股、股數下單、A 模式做正確；美股、匯率、金額下單、snapshots、滑價留第二階段。** 這不是刪掉設計，相關欄位與流程先保留在文件裡，等第二階段再啟用。
 
@@ -84,7 +84,7 @@
 
 - 真實股票交易、券商 API、真實金錢
 - 盤中即時成交（第一版是盤後結算）
-- 限價單、取消委託
+- 限價單
 - 融資、放空、槓桿、當沖、信用交易
 - 小數股、T+2 交割、股利自動入帳與股利所得稅、二代健保
 - ETF 只開放白名單裡的國內成分 ETF；其餘特殊商品（權證、期貨、選擇權、債券 ETF、ETN）不開放
@@ -344,7 +344,8 @@ ETN 等非一般股票但不在主檔時，回「不在可交易範圍」並說�
 3. **結算**：市場收盤、官方收盤資料可用後，結算 job 取得收盤價。
 4. **計算**：成交價 = 收盤價 ± 滑價；計算手續費、稅（匯差第二階段）、淨額；檢查漲跌停與價格有效性。
 5. **入帳**：在同一個 SQLite transaction 更新現金、持倉、訂單、現金流水。
-6. **通知**：成交或拒絕後，在原本頻道通知；`get_portfolio` 可看到最近訂單。
+6. **通知**：成交或拒絕後，在原本頻道通知；`get_portfolio` 可看到待結算訂單、最近訂單與未成交原因。
+7. **取消**：還沒結算的 `pending` 單可以用 `cancel_order` 取消，保留的現金或股票立刻釋放。
 
 **結算時間**
 
@@ -377,9 +378,11 @@ ETN 等非一般股票但不在主檔時，回「不在可交易範圍」並說�
 結算失敗：
 
 - 資料暫時抓不到：保留 pending，下一個結算窗口再試。
-- 超過一個交易日仍無法結算：拒絕訂單，釋放保留的現金／股票，通知玩家。
+- 超過一個交易日仍拿不到當日收盤資料：拒絕訂單，釋放保留的現金／股票，通知玩家；之後才補到資料的單，只要還在 pending 就照常結算。
 
-第一版不提供取消；取消留第二階段。
+取消窗口：`trade_date` 之前、或 `trade_date` 當天的盤前／盤中（09:00–13:30）可以取消；
+13:30 收盤後鎖定，不能看完收盤價才決定。該交易日臨時宣布休市時沒有收盤價，仍可取消。
+超過一個交易日仍拿不到收盤資料時，結算 job 直接拒絕並釋放保留，不讓現金或股票永久卡住。
 
 ### 4.4 延遲與過期處理
 
@@ -581,6 +584,18 @@ A 模式沒有「盤中舊價成交」問題，因為成交只用當日官方收
 - 交易後可用現金
 - 提醒：收盤後才成交
 
+##### `cancel_order(order_id, message 可省略)`
+
+取消自己還沒結算的 `pending` 訂單。取消後釋放買單保留的現金或賣單保留的股數，狀態改成
+`rejected`、`reject_reason` 記「玩家取消」。只能取消自己的訂單；已成交、已拒絕或別人的訂單都拒絕。
+只能在成交價公開前取消：預約單（`trade_date` 在未來）與交易日盤前／盤中（09:00–13:30）可以取消，
+13:30 收盤後鎖定，不能看完收盤價才決定。取消不是成交，不會產生任何費用，也不會有選擇權效果。
+
+##### `get_order(order_id, message 可省略)`
+
+用訂單編號查自己的單筆訂單，包含不在最近 5 筆裡的舊單。`pending` 會附待結算說明（在等什麼、
+會不會逾期拒絕），`filled` 附成交價與費用，`rejected` 附原因。只能查自己的訂單。
+
 ##### `get_portfolio(message 可省略)`
 
 查詢自己的帳戶。
@@ -591,7 +606,8 @@ A 模式沒有「盤中舊價成交」問題，因為成交只用當日官方收
 - 持股、平均成本、持股市值
 - 已實現損益、未實現損益
 - 帳戶淨值、總報酬率
-- 最近 5 筆訂單（`pending`／`filled`／`rejected`）
+- **全部** `pending` 訂單：保留金額或股數、預定結算日，以及現在為什麼還沒成交
+- 最近 5 筆訂單（`pending`／`filled`／`rejected`）；未成交的單附拒絕原因（例如收盤漲停、休市、找不到當日收盤資料）
 
 `message` 可省略；省略時用本回合唯一的 direct 觸發者。同一回合有多個觸發者時，必須給 `message`，Bridge 用 `turnDirectMessages` 的作者決定身分；指向不到或指向兩人就拒絕。
 
@@ -770,7 +786,7 @@ Bot 是第一版的正式參與者，不是第二階段功能。
 - `scripts/setup-dsh.mjs` 的 `DISCORD_MCP_IDS` 加 `mcp-trade`。
 - `dc-session-token.mjs`：`TOKEN_TOOLS` regex 加 `trade`；`mcp-trade.js` 每個工具都要宣告 `token`。
 - `dc-tool-restrict.mjs`：新增 `trade: 'player' | 'bot' | 'none'`。
-  - `dc-chat`：`trade: 'player'`，放行 `list_symbols`、`get_quote`、`place_order`、`get_portfolio`、`get_leaderboard`、`get_bot_portfolio`。
+  - `dc-chat`：`trade: 'player'`，放行 `list_symbols`、`get_quote`、`place_order`、`cancel_order`、`get_order`、`get_portfolio`、`get_leaderboard`、`get_bot_portfolio`。
   - `dc-trader`：`trade: 'bot'`，放行 `list_symbols`、`get_quote`、`get_bot_portfolio`、`bot_place_order`，以及 web search／fetch；不放行 Discord 發送。
   - `dc-learner`：`trade: 'none'`，全部不放行。
   - 註冊期用 `ctx.tools.restrict` 藏掉不該看到的工具；guard 再擋一次。
@@ -1146,7 +1162,7 @@ MVP 接受「刪除後重開帳戶」；若要比賽公平，排行榜可加「�
 3. `pm2 restart dsh`
 4. `sleep 5`
 5. `pm2 start dc-bridge`
-6. 用暫時 stdio client 確認 `list_symbols`、`get_quote`、`place_order`、`get_portfolio`、`get_leaderboard`、`get_bot_portfolio`、`bot_place_order` 都註冊。
+6. 用暫時 stdio client 確認 `list_symbols`、`get_quote`、`place_order`、`cancel_order`、`get_order`、`get_portfolio`、`get_leaderboard`、`get_bot_portfolio`、`bot_place_order` 都註冊。
 7. 確認 `dc-chat` 看得到玩家工具、看不到 `bot_place_order`；`dc-trader` 看得到 Bot 工具與 web search。
 
 ---
@@ -1180,7 +1196,6 @@ MVP 接受「刪除後重開帳戶」；若要比賽公平，排行榜可加「�
 ### 第二階段：交易體驗擴充
 
 - 限價單
-- 取消委託
 - 掛單管理
 - 日、週、月報酬統計
 - 資產走勢圖

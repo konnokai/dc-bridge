@@ -648,15 +648,62 @@ export function createTradeService({
     });
   }
 
+  /**
+   * 取消還沒結算的單：只認自己的 pending 單，而且要在成交價公開前取消。
+   * 13:30 收盤後（或交易日已過）不能取消，避免看完收盤價才決定；
+   * 等不到收盤資料的單由 settleDue 逾期自動拒絕，保留額不會永久卡住。
+   */
+  async function cancelOrder({ accountId, orderId, reason = '玩家取消' }) {
+    const id = String(orderId ?? '').trim().toUpperCase();
+    if (!id) throw tradeError('缺少 order_id（例如 ORD-XXXX）', 'BAD_ORDER');
+    const order = db.getOrder(id);
+    if (!order || order.account_id !== accountId) throw tradeError(`查不到訂單 ${id}；只能取消自己的訂單`, 'BAD_ORDER');
+    if (order.status !== 'pending') throw tradeError(`訂單 ${id} 已經${order.status === 'filled' ? '成交' : '處理完畢'}，不能取消`, 'ORDER_NOT_PENDING');
+    const closed = await holidaySet();
+    const market = marketState(now(), closed);
+    // 休市日不會有收盤價，取消不會變成免費選擇權；照樣允許。
+    const beforeClose = !isTradingDate(order.trade_date, closed)
+      || order.trade_date > market.date
+      || (order.trade_date === market.date && (market.phase === MARKET_PHASES.PREOPEN || market.phase === MARKET_PHASES.OPEN));
+    if (!beforeClose) {
+      throw tradeError(`訂單 ${id} 已經過了可取消時間（${order.trade_date} 收盤後不能取消）；等不到收盤資料會自動逾期拒絕`, 'ORDER_LOCKED');
+    }
+    return withAccount(accountId, () => {
+      const cancelled = db.rejectOrder(order, {
+        reason: String(reason ?? '玩家取消').slice(0, 100),
+        settledAt: new Date(now()).toISOString(),
+      });
+      if (!cancelled) throw tradeError(`訂單 ${id} 已經處理完畢，不能取消`, 'ORDER_NOT_PENDING');
+      return cancelled;
+    });
+  }
+
+  /** 用訂單編號查自己的單；直接查 DB，不受最近 5 筆限制。 */
+  async function getOrder({ accountId, orderId }) {
+    const id = String(orderId ?? '').trim().toUpperCase();
+    if (!id) throw tradeError('缺少 order_id（例如 ORD-XXXX）', 'BAD_ORDER');
+    const order = db.getOrder(id);
+    if (!order || order.account_id !== accountId) throw tradeError(`查不到訂單 ${id}；只能查自己的訂單`, 'BAD_ORDER');
+    const closed = await holidaySet();
+    return { ...order, holiday: !isTradingDate(order.trade_date, closed) };
+  }
+
   async function portfolio(accountId) {
     const account = db.getAccount(accountId);
     if (!account) return { exists: false, market: await state() };
     const current = await snapshot(account);
+    const closed = await holidaySet();
     return {
       exists: true,
       ...current,
       orders: db.recentOrders(accountId, 5),
-      market: await state(),
+      // 卡住的單可能比最近 5 筆舊；待結算訂單一律另外列，才不會看不到。
+      // holiday 讓格式化層知道這天休市，不要叫人等收盤。
+      pendingOrders: db.listPendingOrders(accountId).map((order) => ({
+        ...order,
+        holiday: !isTradingDate(order.trade_date, closed),
+      })),
+      market: marketState(now(), closed),
     };
   }
 
@@ -719,11 +766,15 @@ export function createTradeService({
       const { entry } = await entryFor(order.symbol);
       if (!entry) {
         // 官方行情查不到這檔（停牌、無成交或代號消失）：用兩邊來源的資料日期判斷是不是逾期。
+        // 來源停擺時 dataDate 不會前進，再用交易日計數保底；已拿到當日資料就照常結算。
         const dates = await Promise.all(['TWSE', 'TPEx'].map((exchange) => (
           typeof quotes.dataDate === 'function' ? quotes.dataDate(exchange) : null
         )));
         const sourceDate = dates.filter(Boolean).sort().at(-1);
-        if (sourceDate && sourceDate > order.trade_date) reject(order, '逾期未結算：找不到當日收盤資料');
+        if ((sourceDate && sourceDate > order.trade_date)
+          || (market.prevTradingDate && order.trade_date < market.prevTradingDate)) {
+          reject(order, '逾期未結算：找不到當日收盤資料');
+        }
         continue;
       }
       jobs.set(`${order.symbol}|${order.trade_date}`, { entry, date: order.trade_date });
@@ -736,6 +787,8 @@ export function createTradeService({
     for (const order of pending) {
       if (order.trade_date > market.date) continue;
       if (!isTradingDate(order.trade_date, closed)) continue;
+      // 第一圈可能已經因為逾期或休市拒絕；不要再去抓資料或結算一次。
+      if (db.getOrder(order.id)?.status !== 'pending') continue;
       // 當天還沒收盤就不結算，就算報價來源先偷跑也不行。
       if (order.trade_date === market.date && (market.phase === MARKET_PHASES.OPEN || market.phase === MARKET_PHASES.PREOPEN)) continue;
       const { entry } = await entryFor(order.symbol);
@@ -744,11 +797,14 @@ export function createTradeService({
       const quoteRow = quoteByKey.get(key) ?? await quotes.getForDate(entry, order.trade_date);
       if (!quoteRow) {
         // 整份資料的日期已經超過這張單的 trade_date，代表這檔股票當天沒有收盤資料
-        // （停牌、無成交、或來源缺漏），再等也不會來。
+        // （停牌、無成交、或來源缺漏），再等也不會來；來源停擺時用交易日計數保底。
         const sourceDate = typeof quotes.dataDate === 'function'
           ? await quotes.dataDate(entry.exchange)
           : (await quotes.getLatest(entry))?.date;
-        if (sourceDate && sourceDate > order.trade_date) reject(order, '逾期未結算：找不到當日收盤資料');
+        if ((sourceDate && sourceDate > order.trade_date)
+          || (market.prevTradingDate && order.trade_date < market.prevTradingDate)) {
+          reject(order, '逾期未結算：找不到當日收盤資料');
+        }
         continue;
       }
       if (quoteRow.closeCents <= 0) continue;
@@ -826,6 +882,8 @@ export function createTradeService({
     quote,
     symbols,
     placeOrder,
+    cancelOrder,
+    getOrder,
     portfolio,
     leaderboard,
     settleDue,
