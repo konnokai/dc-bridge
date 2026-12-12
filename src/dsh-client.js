@@ -702,7 +702,9 @@ export class NodeApiClient extends AbstractApiClient {
    * execute 直接執行，不會變成使用者訊息；回 undefined 代表沒有這個指令。
    */
   commands = {
-    execute: (payload, signal) => this.callUnary('commands/execute', payload, signal),
+    // 呼叫端給了 signal 時只認呼叫端的逾時：基類 'default' 會再疊客戶端 timeoutMs（60 秒），
+    // 提早 abort 會連 DSH 內的壓縮一起取消；沒給 signal 時留 'default'，避免無限等待。
+    execute: (payload, signal) => this.callUnary('commands/execute', payload, signal, signal ? 'caller-signal-only' : 'default'),
   };
 
   /**

@@ -1893,7 +1893,8 @@ Persona 把「用工具說話」放在最前面：每一則 ★（有人在叫�
   - tool-result pruner（`thresholdChars: 50000`）也只在 pressure 壓縮和溢位復原時跑，現在很少觸發。
   - 橋接的壓縮：一輪結束時，`assistant/message` 的 `usage.totalTokens` 超過 `autoCompactTokens`，
     就先壓住下一批，透過 DSH 的 `commands/execute` 執行 `/compact`，壓完再放行。日誌會記「自動壓縮」那一行與 DSH 回的結果。
-    壓縮失敗時下一個 turn/end 會再試；成功後 context 降到門檻以下，不會重送。
+    壓縮最多等 180 秒（`DSH_COMMAND_TIMEOUT_MS`）；自動壓縮若拖了 30 秒以上才失敗，橋接等 10 分鐘才會自動再試，快速失敗下一個 turn/end 就再試；手動 `/compact` 不受影響。
+    成功後 context 降到門檻以下，不會重送。
   - 壓縮在頻道會有提示（見「行為細節」的壓縮提示）。
   - 人格規則在 system prompt，不會被壓縮掉；群友記憶與最近頻道訊息每批都會重新帶，壓掉的是較舊的聊天細節。
 

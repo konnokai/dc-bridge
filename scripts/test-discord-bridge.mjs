@@ -34,6 +34,7 @@ import {
   sessionTitleFor,
   sessionLabelFor,
   shouldAutoCompact,
+  autoCompactRetryAfterFailure,
   parseSlashCommand,
   runSlashCommand,
   slashInputAction,
@@ -308,6 +309,11 @@ console.log('## 1. 設定收斂');
     ok(!shouldAutoCompact({ ...at, tokens: 80_000 }), '等於門檻 → 不壓');
     ok(!shouldAutoCompact({ ...at, threshold: 0, tokens: 900_000 }), '門檻 0 → 關閉');
     ok(!shouldAutoCompact({ ...at, tokens: undefined }), '還沒有 usage → 不壓');
+    ok(!shouldAutoCompact({ ...at, tokens: 90_000, retryAt: 2_000, now: 1_000 }), '失敗退避期內 → 不壓');
+    ok(shouldAutoCompact({ ...at, tokens: 90_000, retryAt: 1_000, now: 1_000 }), '退避到期 → 壓');
+    ok(autoCompactRetryAfterFailure({ startedAt: 1_000_000, now: 1_002_000 }) === null, '快速失敗（2 秒）→ 不退避，下個 turn/end 再試');
+    ok(autoCompactRetryAfterFailure({ startedAt: 1_000_000, now: 1_030_000 }) === 1_630_000, '慢失敗剛好 30 秒 → 退避 10 分鐘');
+    ok(autoCompactRetryAfterFailure({ startedAt: 1_000_000, now: 1_059_000 }) === 1_659_000, '慢失敗 59 秒 → 退避 10 分鐘');
   }
   {
     const perms = (...flags) => new PermissionsBitField(flags);
