@@ -61,7 +61,7 @@
 cd /home/jun/dsh
 cp -a run.sh run.sh.bak-$(date +%Y%m%d-%H%M%S)
 sed -i 's/@deepseek-ai\/dsh@0.2.1-rc.2/@deepseek-ai\/dsh@0.2.2-rc.3/' run.sh
-export PATH="$HOME/.nvm/versions/node/v26.12.1/bin:$PATH"
+export PATH="$HOME/.nvm/versions/node/v26.15.0/bin:$PATH"
 pm2 stop dc-bridge
 pm2 delete dsh
 bash run.sh
