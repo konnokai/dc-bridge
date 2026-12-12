@@ -882,7 +882,7 @@ console.log('## 7. dc-chat preset 與守衛');
   }
   ok((mod.LEGACY_0_2_1_TOOL_NAMES ?? []).every((name) => restricted.includes(name)),
     '0.2.1 舊工具保留在 restrict 名單，回退時仍會隱藏');
-  ok((mod.DSH_0_3_0_TOOL_NAMES ?? []).length === 13 && mod.DSH_0_3_0_TOOL_NAMES.every((name) => restricted.includes(name)),
+  ok((mod.DSH_0_3_0_TOOL_NAMES ?? []).length === 14 && mod.DSH_0_3_0_TOOL_NAMES.every((name) => restricted.includes(name)),
     '0.3.0 新工具都在 restrict 名單');
   ok((mod.LEGACY_0_2_2_TOOL_NAMES ?? []).length === 7 && mod.LEGACY_0_2_2_TOOL_NAMES.every((name) => restricted.includes(name)),
     '0.3.0 已移除的 0.2.2 工具保留在 restrict 名單');

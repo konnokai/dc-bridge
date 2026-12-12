@@ -19,7 +19,7 @@ export const inject = ['tools']
 //   2026-11-17 針對 0.2.2-rc.3：移除 spawn_teammate、dsh_snapshot / dsh_rollback /
 //   incident_resolved、schedule_update / schedule_delete（0.2.2 已不註冊）；
 //   補上 apply_patch、office_*、schedule_edit / schedule_view、user_terminal_*。
-//   0.3.0-rc.1 新增 cordis_inspect、document_*、timeline_*、worktree 工具、list_host、
+//   0.3.0-rc.1 新增 cordis_inspect、document_*、timeline_*、worktree 工具、list_host／change_host、
 //   session_send_message；office_* 等 7 個名字 0.3.0 已改名／移除，仍留名單給 0.2.2。
 const DANGEROUS = [
   // shell / 終端
@@ -43,7 +43,7 @@ const DANGEROUS = [
   'subagent_codex', 'subagent_claude_code',
   // 宿主狀態與插件裝載權（＝任意程式碼執行）
   'cordis_inspect', 'cordis_inspect_list', 'cordis_inspect_query',
-  'list_host',
+  'list_host', 'change_host',
   'plugin_manager', 'plugin_market',
   // 工作目錄／跨會話歷史
   'working_directory',
@@ -53,7 +53,7 @@ const DANGEROUS = [
   'list_mcp_resources', 'list_mcp_resource_templates', 'read_mcp_resource',
   // 任務／排程／交付面
   'job_list', 'job_output', 'job_kill', 'skill', 'present',
-  'get_goal', 'create_goal', 'update_goal',
+  'get_goal', 'create_goal', 'update_goal', 'exit_plan_mode',
   'schedule_create', 'schedule_list', 'schedule_edit', 'schedule_view',
   'schedule_update', 'schedule_delete',
   'create_worktree', 'enter_worktree', 'exit_worktree',
@@ -83,7 +83,7 @@ export const LEGACY_0_2_1_TOOL_NAMES = Object.freeze([
 // 0.3.0-rc.1 才註冊、0.2.2 沒有；掃 0.2.2 時靠這份判斷可缺席。
 export const DSH_0_3_0_TOOL_NAMES = Object.freeze([
   'cordis_inspect', 'document_convert', 'document_recalculate', 'document_render',
-  'enter_worktree', 'exit_worktree', 'list_host', 'session_send_message',
+  'enter_worktree', 'exit_worktree', 'list_host', 'change_host', 'session_send_message',
   'timeline_pull', 'timeline_read', 'timeline_reply', 'timeline_tasks', 'timeline_tree',
 ])
 
