@@ -34,6 +34,7 @@ import {
   sessionTitleFor,
   sessionLabelFor,
   shouldAutoCompact,
+  autoCompactRetryAfterFailure,
   parseSlashCommand,
   runSlashCommand,
   slashInputAction,
@@ -94,6 +95,8 @@ import {
   videoLinks,
 } from '../src/core/discord-video-link.mjs';
 import { resolveConsoleToken, startConsole } from '../src/core/discord-console.mjs';
+import { fetchModelCatalog } from '../src/core/discord-bridge-console.mjs';
+import { DANGER_TOOL_RE } from './dsh-tool-names.mjs';
 import { OPENING_HINT, componentParts, embedIsSensitive, formatBlacklistStatus, formatQuote, formatRecentContext, formatTimeContext, guildBlacklistNames, linkPaths, messageParts, parseHistoryDate, promptBody, referencedMessage, stickerLabel, warmMemberCache } from '../src/core/discord-context.mjs';
 import { scanHistoryMessages, guildSearchParams, orderSearchHits, collectSearchHits } from '../src/core/discord-history.mjs';
 import { ACTIVITY_WINDOW_MS, createActivityTracker, formatActivityLine } from '../src/core/discord-activity.mjs';
@@ -306,6 +309,11 @@ console.log('## 1. 設定收斂');
     ok(!shouldAutoCompact({ ...at, tokens: 80_000 }), '等於門檻 → 不壓');
     ok(!shouldAutoCompact({ ...at, threshold: 0, tokens: 900_000 }), '門檻 0 → 關閉');
     ok(!shouldAutoCompact({ ...at, tokens: undefined }), '還沒有 usage → 不壓');
+    ok(!shouldAutoCompact({ ...at, tokens: 90_000, retryAt: 2_000, now: 1_000 }), '失敗退避期內 → 不壓');
+    ok(shouldAutoCompact({ ...at, tokens: 90_000, retryAt: 1_000, now: 1_000 }), '退避到期 → 壓');
+    ok(autoCompactRetryAfterFailure({ startedAt: 1_000_000, now: 1_002_000 }) === null, '快速失敗（2 秒）→ 不退避，下個 turn/end 再試');
+    ok(autoCompactRetryAfterFailure({ startedAt: 1_000_000, now: 1_030_000 }) === 1_630_000, '慢失敗剛好 30 秒 → 退避 10 分鐘');
+    ok(autoCompactRetryAfterFailure({ startedAt: 1_000_000, now: 1_059_000 }) === 1_659_000, '慢失敗 59 秒 → 退避 10 分鐘');
   }
   {
     const perms = (...flags) => new PermissionsBitField(flags);
@@ -874,6 +882,15 @@ console.log('## 7. dc-chat preset 與守衛');
   }
   ok((mod.LEGACY_0_2_1_TOOL_NAMES ?? []).every((name) => restricted.includes(name)),
     '0.2.1 舊工具保留在 restrict 名單，回退時仍會隱藏');
+  ok((mod.DSH_0_3_0_TOOL_NAMES ?? []).length === 14 && mod.DSH_0_3_0_TOOL_NAMES.every((name) => restricted.includes(name)),
+    '0.3.0 新工具都在 restrict 名單');
+  ok((mod.LEGACY_0_2_2_TOOL_NAMES ?? []).length === 7 && mod.LEGACY_0_2_2_TOOL_NAMES.every((name) => restricted.includes(name)),
+    '0.3.0 已移除的 0.2.2 工具保留在 restrict 名單');
+  for (const name of ['cordis_inspect', 'session_send_message', 'enter_worktree', 'document_render']) {
+    ok(typeof guard({ name }) === 'string', `拒絕 ${name}`);
+  }
+  ok(['document_convert', 'enter_worktree', 'timeline_read', 'list_host', 'cordis_inspect'].every((name) => DANGER_TOOL_RE.test(name)),
+    'DANGER_TOOL_RE 涵蓋 0.3.0 新工具家族（document／worktree／timeline／host／inspect）');
   for (const name of ['ask_user_question', 'todo_write', 'mcp__web-search-safe__web_search', ...DISCORD_TOOL_NAMES, ...SLANG_TOOL_NAMES]) {
     assert.equal(guard({ name }), undefined, `白名單放行 ${name}`);
   }
@@ -5380,6 +5397,29 @@ console.log('## 12. 供應商設定');
   ok(catalog.ok === true && catalog.groups.length === 2, '目錄只留 UI 要的欄位');
   ok(catalog.groups[0].models[1].efforts.length === 0, '沒有 reasoning 的模型 efforts 是空陣列');
   ok(catalog.failures[0].id === 'broken', '目錄保留載入失敗的 provider');
+
+  {
+    const passThroughTimeout = async (promise) => promise;
+    const rpcOk = (value) => ({ result: { ok: true, value } });
+    const newCalls = [];
+    const catalogNew = await fetchModelCatalog(async (method) => {
+      newCalls.push(method);
+      return rpcOk({ routableProviders: ['x'] });
+    }, passThroughTimeout);
+    ok(catalogNew.routableProviders[0] === 'x' && newCalls.length === 1 && newCalls[0] === 'models/catalog',
+      '0.3.0 只打 models/catalog，不打舊 RPC');
+    const fallbackCalls = [];
+    const catalogOld = await fetchModelCatalog(async (method) => {
+      fallbackCalls.push(method);
+      if (method === 'models/catalog') throw new Error('new missing');
+      return rpcOk({ routableProviders: ['y'] });
+    }, passThroughTimeout);
+    ok(catalogOld.routableProviders[0] === 'y' && fallbackCalls.join(',') === 'models/catalog,session/modelCatalog',
+      'models/catalog 失敗時退回 session/modelCatalog');
+    await throwsAsync(() => fetchModelCatalog(async (method) => {
+      throw new Error(method === 'models/catalog' ? 'new missing' : 'old missing');
+    }, passThroughTimeout), /new missing.*old missing/, '新舊 RPC 都失敗時錯誤同時帶兩邊訊息');
+  }
 
   ok(validateModelChoice(catalog, { provider: 'commandcode', model: 'deepseek/deepseek-v4.1-flash', reasoningEffort: 'high' }).model === 'deepseek/deepseek-v4.1-flash',
     '合法的 provider/model 成對通過');

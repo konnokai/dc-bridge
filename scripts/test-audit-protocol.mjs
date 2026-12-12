@@ -54,6 +54,30 @@ test('commands/execute sends the bare args wrapper with agentId', async () => {
   assert.equal(response.result.value.result.kind, 'success');
 });
 
+// 呼叫端給了 signal（如壓縮的 180 秒 AbortSignal.timeout）時，只認呼叫端的逾時；
+// 基類的 'default' 會再疊一層客戶端 timeoutMs（60 秒），提早 abort 會取消 DSH 內的壓縮。
+test('commands/execute uses caller-signal-only when a signal is given, default otherwise', async () => {
+  const api = client(30);
+  const seen = [];
+  api.postJson = async (_path, body, signal, timeoutPolicy) => {
+    seen.push({ signal, timeoutPolicy });
+    return {
+      json: async () => ({
+        type: 'server-response', rpcId: body.rpcId,
+        result: { ok: true, value: { result: { kind: 'success' } } },
+      }),
+    };
+  };
+  const controller = new AbortController();
+  const payload = { agentId: 'session-a', line: '/compact', submittedAttachments: [] };
+  await api.commands.execute(payload, controller.signal);
+  await api.commands.execute(payload);
+  assert.equal(seen[0].timeoutPolicy, 'caller-signal-only');
+  assert.equal(seen[0].signal, controller.signal);
+  assert.equal(seen[1].timeoutPolicy, 'default');
+  assert.equal(seen[1].signal, undefined);
+});
+
 test('a handled auth exchange failure has no orphan rejection', async () => {
   globalThis.fetch = async () => new Response('', { status: 401 });
   const api = client();

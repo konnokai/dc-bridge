@@ -16,7 +16,7 @@ const DEFAULTS = {
   host: 'jun@192.168.98.21',
   dir: '/home/jun/dc-bridge',
   // 非互動 shell 的 PATH 沒有 node 與 pm2（版本記在 AGENTS.md）
-  nodeBin: '$HOME/.nvm/versions/node/v26.12.1/bin',
+  nodeBin: '$HOME/.nvm/versions/node/v26.15.0/bin',
 };
 
 const argv = process.argv.slice(2);

@@ -102,7 +102,12 @@ docker pull node:24-alpine
 ```
 
 伺服器的 node 與 pm2 不在非互動 shell 的 PATH，手動下指令時要先
-`export PATH="$HOME/.nvm/versions/node/v26.12.1/bin:$PATH"`。
+`export PATH="$HOME/.nvm/versions/node/v26.15.0/bin:$PATH"`。
+
+換 node 版本時（舊版留著當回退）：`nvm install <新版> --reinstall-packages-from=<舊版>`；
+把 yt-dlp 連進新的 bin；用新 node 跑 `npm run setup:discord`（MCP 的 `command` 寫死 node 路徑）；
+`pm2 save` → 新 PATH 下 `pm2 kill` → `pm2 resurrect`，再照上面的順序 `--update-env` 重啟 dsh 與 dc-bridge；
+最後改 `scripts/deploy-discord.mjs` 的 `nodeBin` 與本檔路徑。開機自動啟動要另外用 sudo 重跑 `pm2 startup`。
 
 YouTube 影片連結（`view_message`）需要 `yt-dlp`，而且要放在 pm2 程序的 PATH 裡。
 用 pipx 裝，再連進 node 的 bin（這個目錄已經在 pm2 的 PATH）：
@@ -120,7 +125,7 @@ yt-dlp --version
 DSH 重啟後，用暫時的 stdio client 列出工具，確認新工具真的註冊：
 
 ```bash
-export PATH="$HOME/.nvm/versions/node/v26.12.1/bin:$PATH"
+export PATH="$HOME/.nvm/versions/node/v26.15.0/bin:$PATH"
 node -e "import('/home/jun/dc-bridge/node_modules/@modelcontextprotocol/sdk/dist/esm/client/index.js').then(async ({Client})=>{const {StdioClientTransport}=await import('/home/jun/dc-bridge/node_modules/@modelcontextprotocol/sdk/dist/esm/client/stdio.js');const t=new StdioClientTransport({command:process.execPath,args:['/home/jun/dc-bridge/src/mcp-discord.js'],cwd:'/home/jun/dc-bridge',stderr:'ignore'});const c=new Client({name:'check',version:'0'});await c.connect(t);console.log((await c.listTools()).tools.map(x=>x.name).sort().join('\n'));await c.close();})"
 ```
 

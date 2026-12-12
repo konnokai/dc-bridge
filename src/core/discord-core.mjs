@@ -525,7 +525,7 @@ export function normalizeHedgeConfig(raw, { ttftTimeoutMs } = {}) {
   return hedge;
 }
 
-/** 把 DSH `session/modelCatalog` 的原始目錄縮成控制台要的形狀。 */
+/** 把 DSH `models/catalog`（0.3.0）／`session/modelCatalog`（0.2.x）的原始目錄縮成控制台要的形狀。 */
 export function catalogView(raw) {
   return {
     ok: true,
@@ -687,10 +687,26 @@ export function isConversationAllowed(cfg, { guildId, channelId, parentId = null
 
 /**
  * 一輪結束時要不要替會話執行 /compact。DSH 自己的自動壓縮已在 preset 關掉，這是唯一一層。
- * 壓縮失敗時下一個 turn/end 會再試。
+ * 壓縮慢失敗後可能有退避期（retryAt，只在失敗拖了 30 秒以上時由 autoCompactRetryAfterFailure
+ * 設定）：退避期內不自動重試，免得每輪都卡住頻道等逾時；快速失敗不退避，下一個 turn/end
+ * 就再試。到期後照常。手動 /compact 不走這裡，不受退避影響。
  */
-export function shouldAutoCompact({ tokens, threshold }) {
+export function shouldAutoCompact({ tokens, threshold, retryAt, now = Date.now() }) {
+  if (Number.isFinite(retryAt) && now < retryAt) return false;
   return threshold > 0 && Number.isFinite(tokens) && tokens > threshold;
+}
+
+export const AUTO_COMPACT_RETRY_MS = 10 * 60 * 1000;
+export const AUTO_COMPACT_SLOW_FAIL_MS = 30_000;
+
+/**
+ * 自動壓縮失敗要不要退避。快速失敗多半是會話還在忙（排隊工作沒跑完），下一個 turn/end
+ * 再試就能成，退避只會白等；慢失敗是壓縮真的卡很久才失敗，每輪重試都會把頻道閘門卡在
+ * 逾時上，所以退避 10 分鐘。這跟 b2a887a 移除的舊冷卻無關：舊冷卻刻意不套用在失敗上，
+ * 這裡只在拖很久才失敗時退避。
+ */
+export function autoCompactRetryAfterFailure({ startedAt, now = Date.now() }) {
+  return now - startedAt >= AUTO_COMPACT_SLOW_FAIL_MS ? now + AUTO_COMPACT_RETRY_MS : null;
 }
 
 const SLASH_COMMAND_RE = /^\/([a-z][a-z0-9_-]*)(?=$|[\t\n\r ])/iu;

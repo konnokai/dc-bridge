@@ -2,7 +2,7 @@
 //
 // 這一段是「DSH 問問題／要審批 → 貼到頻道 → 等人回答 → 回覆 DSH」，加上事件流本身。
 // 只有它會碰 pending 這個 Map，所以搬出來仍然只有一個寫入者。
-import { canAnswerPending, describeToolCall, isChattyChannel, isSilentMessage, isSkippedMessage, parseApprovalAnswer, questionAnswersFor, questionAudience, requireMentionForChannel, shouldAutoCompact } from './discord-core.mjs';
+import { AUTO_COMPACT_RETRY_MS, autoCompactRetryAfterFailure, canAnswerPending, describeToolCall, isChattyChannel, isSilentMessage, isSkippedMessage, parseApprovalAnswer, questionAnswersFor, questionAudience, requireMentionForChannel, shouldAutoCompact } from './discord-core.mjs';
 import { formatMemoryBlock, pruneStaleGuesses } from './discord-memory.mjs';
 import { formatNotesBlock, pruneNotes } from './discord-notes.mjs';
 import { formatKnowledgeBlock } from './discord-knowledge.mjs';
@@ -279,8 +279,20 @@ export function createTurns(deps) {
 
   // 自動壓縮與 TTFT：要 turnGate，用 late 晚綁定（它在入口比較晚建立）。
   const contextTokens = new Map(); // sessionId -> 上一次請求的 totalTokens
+  // 自動壓縮慢失敗的退避：只有拖了 30 秒以上才失敗才設定（見 autoCompactRetryAfterFailure）；
+  // 快速失敗（會話忙碌）下一個 turn/end 就再試，不寫冷卻。
+  const autoCompactRetryAt = new Map(); // sessionId -> 下次可自動壓縮的時間
+
+  function markAutoCompactFailed(key, sessionId, startedAt) {
+    const now = Date.now();
+    const retryAt = autoCompactRetryAfterFailure({ startedAt, now });
+    if (retryAt === null) return;
+    autoCompactRetryAt.set(sessionId, retryAt);
+    log(`自動壓縮拖了 ${Math.round((now - startedAt) / 1000)} 秒才失敗，${AUTO_COMPACT_RETRY_MS / 60_000} 分鐘內不再自動壓縮 ${key}`);
+  }
 
   async function autoCompact(key, sessionId, ticket) {
+    const startedAt = Date.now();
     log(`自動壓縮 ${key}（context ${contextTokens.get(sessionId)} token，門檻 ${cfg.discord.autoCompactTokens}）`);
     try {
       // 走 commands/execute 才會真的執行 /compact；直接 prompt 只會變成一則使用者訊息。
@@ -291,11 +303,16 @@ export function createTurns(deps) {
       }, AbortSignal.timeout(DSH_COMMAND_TIMEOUT_MS));
       const result = unwrap(accepted, 'commands.execute');
       const outcome = result?.result;
-      log(`自動壓縮結果 ${key}：${outcome?.kind === 'success'
-        ? (outcome.text ?? '完成')
-        : (outcome?.text ?? 'DSH 沒有 /compact 指令')}`);
+      if (outcome?.kind === 'success') {
+        autoCompactRetryAt.delete(sessionId);
+        log(`自動壓縮結果 ${key}：${outcome.text ?? '完成'}`);
+      } else {
+        log(`自動壓縮結果 ${key}：${outcome?.text ?? 'DSH 沒有 /compact 指令'}`);
+        markAutoCompactFailed(key, sessionId, startedAt);
+      }
     } catch (error) {
       log(`自動壓縮失敗 ${key}：${error?.message ?? error}`);
+      markAutoCompactFailed(key, sessionId, startedAt);
     } finally {
       contextTokens.delete(sessionId);
       // 壓縮最多等 180 秒，5 分鐘保險絲可能已經放掉這一輪、下一批也出發了；只放自己那一張票。
@@ -505,6 +522,7 @@ export function createTurns(deps) {
           const compact = shouldAutoCompact({
             tokens: contextTokens.get(frame.sessionId),
             threshold: cfg.discord.autoCompactTokens,
+            retryAt: autoCompactRetryAt.get(frame.sessionId),
           });
           if (compact) void autoCompact(key, frame.sessionId, ticket);
           // /ask 拿著閘門時，公開路徑收到的 turn/end 一定是別的回合；不能因此放掉提問的閘門。

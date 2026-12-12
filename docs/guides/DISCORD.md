@@ -246,7 +246,7 @@ pm2 logs dc-bridge
 `dsh` 段使用這些欄位（`baseUrl`、`provider`、`model`、`reasoningEffort`、`authToken`、`allowRemote`）。
 預設是 `commandcode` / `deepseek/deepseek-v4.1-flash`（橋接的內建預設，走 DSH 的
 `@mars-sea/dsh-commandcode-provider` 外掛）。實際可用的 provider/model 以 DSH 的
-`session/modelCatalog` 為準——不在 `routableProviders` 裡的組合會讓每個回合在送出訊息前就失敗。
+模型目錄為準（DSH 0.3.0 是 `models/catalog`，0.2.x 是 `session/modelCatalog`）——不在 `routableProviders` 裡的組合會讓每個回合在送出訊息前就失敗。
 `dsh.authToken` 通常留空，讓橋接用 `~/.dsh/.credentials.yaml` 離線鑄造 Cookie。
 
 要用 tail-latency 備援時，把 `provider` 設成 `hedge`、`model` 設成主線的 model id；備援的
@@ -676,7 +676,7 @@ Bot 也會用 `dc-trader` preset 在盤中自己決定要不要下一筆單。
   - **供應商**：主模型與備援（provider、model、reasoningEffort、`enabled`、`afterMs`）。
     備援設定存在 `config.json` 的 `dsh.hedge`，橋接啟動與 DSH 重連時推給 DSH 的
     `llm-hedge` settings 命名空間（`plugins/dsh-llm-hedge`）；主模型存回 `config.json` 的 `dsh.*`。
-    模型選單可以打字篩選，資料來自 DSH 的 `session/modelCatalog`，
+    模型選單可以打字篩選，資料來自 DSH 的 `models/catalog`（0.2.x 退回 `session/modelCatalog`），
     provider 與 model 成對選；目前的設定不在目錄裡時會另外標示。provider 金鑰只顯示「已輸入」／
     「未設定」，輸入新值才替換，清除是另一個按鈕；金鑰直接寫進 DSH 的 `~/.dsh/.credentials.yaml`，
     不會回傳、不會寫進日誌。主模型改了會清掉已套用的紀錄，現有會話下一批生效；備援設定下一輪生效。
@@ -1893,7 +1893,8 @@ Persona 把「用工具說話」放在最前面：每一則 ★（有人在叫�
   - tool-result pruner（`thresholdChars: 50000`）也只在 pressure 壓縮和溢位復原時跑，現在很少觸發。
   - 橋接的壓縮：一輪結束時，`assistant/message` 的 `usage.totalTokens` 超過 `autoCompactTokens`，
     就先壓住下一批，透過 DSH 的 `commands/execute` 執行 `/compact`，壓完再放行。日誌會記「自動壓縮」那一行與 DSH 回的結果。
-    壓縮失敗時下一個 turn/end 會再試；成功後 context 降到門檻以下，不會重送。
+    壓縮最多等 180 秒（`DSH_COMMAND_TIMEOUT_MS`）；自動壓縮若拖了 30 秒以上才失敗，橋接等 10 分鐘才會自動再試，快速失敗下一個 turn/end 就再試；手動 `/compact` 不受影響。
+    成功後 context 降到門檻以下，不會重送。
   - 壓縮在頻道會有提示（見「行為細節」的壓縮提示）。
   - 人格規則在 system prompt，不會被壓縮掉；群友記憶與最近頻道訊息每批都會重新帶，壓掉的是較舊的聊天細節。
 
@@ -1998,4 +1999,4 @@ Persona 把「用工具說話」放在最前面：每一則 ★（有人在叫�
 | 叫它畫圖卻只回文字 | DSH profile 沒裝 `dsh-generate-image`，或 Codex CLI 沒登入。跑 `dsh plugin --profile web add github:zemul/dsh-generate-image`，終端機跑一次 `codex` 登入，再重啟 DSH |
 | 叫它畫動圖卻說不支援 | Codex 的 `features list` 沒有 `image_generation_animation`（0.167 以下沒有，0.168 起有）。更新 Codex 後**重啟 DSH**；更新前先畫靜態圖。有 feature 但 ChatGPT 登入（Codex OAuth）目前一定失敗（openai/codex#59890），外掛會直接拒絕、不 spawn Codex；要 GIF 得改用 API key 的 Images API。換登入方式後要重啟 DSH，外掛才會重新判斷 |
 | 圖畫好了但送不出去 | bot 有沒有 **Attach Files** 權限？檔案有沒有超過 10MB？日誌看 `MCP 送出 ... 圖片` 那一行 |
-| 回合直接失敗 `session/model-unavailable` | `dsh.provider` / `dsh.model` 不在 DSH 的 `routableProviders`。用 `session/modelCatalog` 查可用組合，改 `config.json` |
+| 回合直接失敗 `session/model-unavailable` | `dsh.provider` / `dsh.model` 不在 DSH 的 `routableProviders`。用控制台的模型選單或 `models/catalog`（0.2.x：`session/modelCatalog`）查可用組合，改 `config.json` |
