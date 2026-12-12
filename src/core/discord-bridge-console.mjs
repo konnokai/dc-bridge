@@ -62,6 +62,26 @@ import { resolveConsoleToken, startConsole } from './discord-console.mjs';
 import { resolveMentions } from './discord-batch.mjs';
 import { triggerStats, triggerUserList } from './discord-trigger-stats.mjs';
 
+/**
+ * 讀 DSH 模型目錄：0.3.0 起走 `models/catalog`，舊版只有 `session/modelCatalog`。
+ * @param callUnary - `api.callUnary` 的轉發箭頭（直接傳方法會丟掉 `this`）
+ * @param withTimeout - 橋接的逾時包裝，每次呼叫給 8000ms
+ */
+export async function fetchModelCatalog(callUnary, withTimeout) {
+  const attempt = async (method) => unwrap(await withTimeout(callUnary(method, {}), 8000, method), method);
+  try {
+    return await attempt('models/catalog');
+  } catch (firstError) {
+    try {
+      // shortcut:session/modelCatalog 回退只給 DSH 0.2.x，升上 0.3.0 後刪掉
+      return await attempt('session/modelCatalog');
+    } catch (secondError) {
+      const messageOf = (error) => String(error?.message ?? error);
+      throw new Error(`models/catalog 失敗：${messageOf(firstError)}；session/modelCatalog 失敗：${messageOf(secondError)}`);
+    }
+  }
+}
+
 export async function createConsoleLayer({
   cfg,
   log,
@@ -202,7 +222,7 @@ export async function createConsoleLayer({
     if (!refresh && providerCatalogCache && now - providerCatalogCache.at < ttl) return providerCatalogCache.value;
     let value;
     try {
-      const raw = unwrap(await withTimeout(api.callUnary('session/modelCatalog', {}), 8000, 'session/modelCatalog'), 'session/modelCatalog');
+      const raw = await fetchModelCatalog((method, payload) => api.callUnary(method, payload), withTimeout);
       const view = catalogView(raw);
       value = {
         ...view,

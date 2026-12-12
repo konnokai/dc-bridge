@@ -525,7 +525,7 @@ export function normalizeHedgeConfig(raw, { ttftTimeoutMs } = {}) {
   return hedge;
 }
 
-/** 把 DSH `session/modelCatalog` 的原始目錄縮成控制台要的形狀。 */
+/** 把 DSH `models/catalog`（0.3.0）／`session/modelCatalog`（0.2.x）的原始目錄縮成控制台要的形狀。 */
 export function catalogView(raw) {
   return {
     ok: true,

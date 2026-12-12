@@ -4,8 +4,9 @@
 //   guard 只能拒絕「執行」，工具名還是會出現在模型的 schema 裡，模型會一直想調它。
 //   本機執行／檔案類工具必須在註冊期就從清單隱藏。
 //
-// ⚠️ 名單對賬對象是 DSH 0.2.2-rc.3。回退到 0.2.1 時，靠 LEGACY_0_2_1_TOOL_NAMES
-//    保留的 3 個名字繼續擋；scripts/test-discord-bridge.mjs 會檢查關鍵名字還在不在。
+// ⚠️ 名單對賬對象是 DSH 0.2.2-rc.3 與 0.3.0-rc.1 兩版。回退到 0.2.1 時，靠
+//    LEGACY_0_2_1_TOOL_NAMES 保留的 3 個名字繼續擋；scripts/test-discord-bridge.mjs
+//    會檢查關鍵名字還在不在。
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -14,10 +15,12 @@ export const name = 'dc-tool-restrict'
 
 export const inject = ['tools']
 
-// 2026-11-17 針對 DSH 0.2.2-rc.3 重新對賬：
-//   移除 spawn_teammate、dsh_snapshot / dsh_rollback / incident_resolved、
-//   schedule_update / schedule_delete（0.2.2 已不註冊）；
+// 對賬基準：DSH 0.2.2-rc.3 與 0.3.0-rc.1 兩版都要擋得住。
+//   2026-11-17 針對 0.2.2-rc.3：移除 spawn_teammate、dsh_snapshot / dsh_rollback /
+//   incident_resolved、schedule_update / schedule_delete（0.2.2 已不註冊）；
 //   補上 apply_patch、office_*、schedule_edit / schedule_view、user_terminal_*。
+//   0.3.0-rc.1 新增 cordis_inspect、document_*、timeline_*、worktree 工具、list_host、
+//   session_send_message；office_* 等 7 個名字 0.3.0 已改名／移除，仍留名單給 0.2.2。
 const DANGEROUS = [
   // shell / 終端
   'pwsh', 'bash',
@@ -26,22 +29,26 @@ const DANGEROUS = [
   // 檔案讀寫與檢索
   'read', 'read_image', 'write', 'edit', 'str_replace_editor', 'apply_patch', 'glob', 'grep',
   'office_convert', 'office_recalculate', 'office_render',
+  'document_convert', 'document_recalculate', 'document_render',
   // 自帶執行環境
   'load_workspace_dependencies',
   // 派生 agent / 工作流 / 團隊
   'subagent', 'subagent_fork', 'list_subagent_models',
   'send_message', 'interrupt_agent', 'list_agents', 'wait_agent',
   'workflow', 'ralph',
+  'timeline_pull', 'timeline_read', 'timeline_reply', 'timeline_tasks', 'timeline_tree',
   // 0.2.1 才註冊、0.2.2 已移除；保留給回退（見 LEGACY_0_2_1_TOOL_NAMES）。
   'spawn_teammate',
   'team_task_create', 'team_task_get', 'team_task_list', 'team_task_update',
   'subagent_codex', 'subagent_claude_code',
   // 宿主狀態與插件裝載權（＝任意程式碼執行）
-  'cordis_inspect_list', 'cordis_inspect_query',
+  'cordis_inspect', 'cordis_inspect_list', 'cordis_inspect_query',
+  'list_host',
   'plugin_manager', 'plugin_market',
   // 工作目錄／跨會話歷史
   'working_directory',
   'session_search', 'session_trace', 'session_event_read', 'session_event_search', 'session_event_trace',
+  'session_send_message',
   // MCP 資源：可指向任一已掛載的 MCP server（等於繞過白名單）
   'list_mcp_resources', 'list_mcp_resource_templates', 'read_mcp_resource',
   // 任務／排程／交付面
@@ -49,7 +56,7 @@ const DANGEROUS = [
   'get_goal', 'create_goal', 'update_goal',
   'schedule_create', 'schedule_list', 'schedule_edit', 'schedule_view',
   'schedule_update', 'schedule_delete',
-  'create_worktree',
+  'create_worktree', 'enter_worktree', 'exit_worktree',
   // 開發注入器（執行期才註冊；restrict 失敗由下面的 guard 兜底）
   'dev_mode_set', 'dev_mode_status', 'dev_mode_subagent',
   'dev_build_plugin', 'dev_clear_routes', 'dev_fix_patch', 'dev_heal_links',
@@ -71,6 +78,19 @@ export const OPTIONAL_BUNDLE_TOOL_NAMES = Object.freeze([
 // 0.2.1 才註冊、0.2.2 已移除；回退到 0.2.1 時仍要擋。
 export const LEGACY_0_2_1_TOOL_NAMES = Object.freeze([
   'spawn_teammate', 'schedule_update', 'schedule_delete',
+])
+
+// 0.3.0-rc.1 才註冊、0.2.2 沒有；掃 0.2.2 時靠這份判斷可缺席。
+export const DSH_0_3_0_TOOL_NAMES = Object.freeze([
+  'cordis_inspect', 'document_convert', 'document_recalculate', 'document_render',
+  'enter_worktree', 'exit_worktree', 'list_host', 'session_send_message',
+  'timeline_pull', 'timeline_read', 'timeline_reply', 'timeline_tasks', 'timeline_tree',
+])
+
+// 0.2.2 有註冊、0.3.0 已改名／移除；留在名單裡，掃 0.3.0 時靠這份判斷可缺席。
+export const LEGACY_0_2_2_TOOL_NAMES = Object.freeze([
+  'office_convert', 'office_recalculate', 'office_render',
+  'cordis_inspect_list', 'cordis_inspect_query', 'working_directory', 'create_worktree',
 ])
 
 // 執行期白名單。已掛 mcp-web-search-safe（只讀搜尋/抓取）、mcp-discord（發訊息與頻道動作）、

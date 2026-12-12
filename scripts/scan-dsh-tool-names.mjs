@@ -41,11 +41,15 @@ if (!Array.isArray(guard.RESTRICTED_TOOL_NAMES) || guard.RESTRICTED_TOOL_NAMES.l
   process.exit(2);
 }
 const guarded = new Set(guard.RESTRICTED_TOOL_NAMES);
-// 0.2.1 起 Codex / Claude Code 改为按需安装的可选插件：这组名字默认扫不到，
-// 不能算「拼错假名」（装上组合包后它们就回来了）。旧版本才注册的名字同理。
+// 0.2.1 起 Codex / Claude Code 改為按需安裝的可選外掛：這組名字預設掃不到，
+// 不能算「拼錯假名」（裝上組合包後它們就回來了）。舊版本才註冊的名字同理；
+// DSH_0_3_0_TOOL_NAMES 是 0.3.0 才註冊（掃 0.2.2 時缺席），LEGACY_0_2_2_TOOL_NAMES
+// 是 0.3.0 已移除（掃 0.3.0 時缺席），兩版對賬時都不算假名。
 const optional = new Set([
   ...(guard.OPTIONAL_BUNDLE_TOOL_NAMES ?? []),
   ...(guard.LEGACY_0_2_1_TOOL_NAMES ?? []),
+  ...(guard.DSH_0_3_0_TOOL_NAMES ?? []),
+  ...(guard.LEGACY_0_2_2_TOOL_NAMES ?? []),
 ]);
 
 const sorted = [...names.keys()].sort();
